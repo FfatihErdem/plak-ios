@@ -28,7 +28,7 @@ plist="$product/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$plist")" = "Plak"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" = "app.plak.personal"
 executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")
-lipo -verify_arch arm64 "$product/$executable"
+lipo "$product/$executable" -verify_arch arm64
 stage=$(mktemp -d "$build/package.XXXXXXXX")
 mkdir "$stage/Payload"
 ditto "$product" "$stage/Payload/Spotube.app"
