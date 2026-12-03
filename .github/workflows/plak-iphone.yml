@@ -1,0 +1,29 @@
+name: Plak iPhone
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    permissions:
+      contents: write
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - run: bash tools/build-plak-ios.sh
+      - name: Save the iPhone package as a draft release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "iphone-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" build/plak-ios/Plak-iPhone.ipa \
+            --target "$GITHUB_SHA" --title "Plak iPhone" --notes "Kişisel imzalama için iPhone paketi." --draft
