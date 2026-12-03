@@ -12,10 +12,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
+      - name: Select the runner's installed JDK 21
+        run: |
+          jdk=$(/usr/libexec/java_home -v 21)
+          "$jdk/bin/java" -version
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: gradle/actions/setup-gradle@v6
         with:
