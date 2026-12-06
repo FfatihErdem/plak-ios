@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,6 +60,7 @@ class DeviceAudioPlayerQueue(
     private val collectionHistoryState = MutableStateFlow<List<QueueCollectionEntry>>(emptyList())
 
     private var isRestoringPersistedState = true
+    private val restoration: Job
 
     // Eagerly: callers read `.value` (the stream proxy looks up the track it's asked to play,
     // Jam follows the room). With WhileSubscribed, `.value` went stale whenever nothing on
@@ -85,10 +87,17 @@ class DeviceAudioPlayerQueue(
 
     init {
         logger.d { "Initializing DeviceAudioPlayerQueue" }
-        scope.launch {
+        restoration = scope.launch {
             logger.d { "Starting restoration of persisted queue state" }
-            restorePersistedState()
-            isRestoringPersistedState = false
+            try {
+                restorePersistedState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to restore queue state" }
+            } finally {
+                isRestoringPersistedState = false
+            }
             logger.d { "Persisted queue state restoration completed" }
         }
 
@@ -132,6 +141,7 @@ class DeviceAudioPlayerQueue(
         autoPlay: Boolean,
         startPosition: Int,
         collectionEntry: QueueCollectionEntry?) {
+        restoration.join()
         logger.i { "Loading queue with ${entries.size} entries, autoPlay=$autoPlay, startPosition=$startPosition" }
         val resolved = resolveMediaItems(entries)
         val mediaItems = resolved.map { it.first }
@@ -149,6 +159,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun addToQueue(entry: QueueEntry) {
+        restoration.join()
         val mediaItem = entry.toMediaItem() ?: run {
             logger.w { "addToQueue: skipping entry with blank url" }
             return
@@ -161,6 +172,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun addAllToQueue(entries: List<QueueEntry>, collectionEntry: QueueCollectionEntry?) {
+        restoration.join()
         if (entries.isEmpty()) {
             logger.d { "addAllToQueue called with empty list, skipping" }
             return
@@ -190,6 +202,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun addAllAfterCurrent(entries: List<QueueEntry>) {
+        restoration.join()
         if (entries.isEmpty()) {
             logger.d { "addAllAfterCurrent called with empty list, skipping" }
             return
@@ -220,6 +233,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun removeFromQueueByMediaUrl(mediaUrl: String) {
+        restoration.join()
         val mediaItem = audioPlayer.playlistFlow.value.firstOrNull { it.url == mediaUrl }
         if (mediaItem == null) {
             logger.w { "Attempted to remove non-existent media item: $mediaUrl" }
@@ -233,6 +247,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun move(fromIndex: Int, toIndex: Int) {
+        restoration.join()
         logger.d { "Moving queue item from index $fromIndex to $toIndex" }
         audioPlayer.moveMediaItem(fromIndex, toIndex)
         persistQueueStateIfReady()
@@ -240,6 +255,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun jumpTo(index: Int, autoPlay: Boolean) {
+        restoration.join()
         val queueSize = audioPlayer.playlistFlow.value.size
         if (queueSize == 0) {
             logger.w { "jumpTo called with empty queue" }
@@ -283,6 +299,7 @@ class DeviceAudioPlayerQueue(
     }
 
     override suspend fun clear() {
+        restoration.join()
         logger.i { "Clearing queue and collection history" }
         entryByMediaUrl.value = emptyMap()
         currentCollectionEntryState.value = null

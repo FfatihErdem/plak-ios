@@ -84,7 +84,7 @@ class ArtistRepository(
     }
 
     suspend fun topTracks(artistId: String) = plugin?.let { plugin ->
-        topTracksCache.get(artistId) {
+        overviewCache.get(artistId)?.top10Tracks?.takeIf { it.isNotEmpty() } ?: topTracksCache.get(artistId) {
             pluginManager.withScope {
                 plugin.use {
                     metadataArtistAPI.getArtistTop10Tracks(artistId)

@@ -90,7 +90,7 @@ class StreamingUrlRepository(
         trackId: String,
         forceRefresh: Boolean = false
     ): StreamInfo? {
-        val queueEntry = audioPlayerQueue.queueFlow.value.firstOrNull {
+        val queueEntry = audioPlayerQueue.getQueue().firstOrNull {
             it is QueueEntry.StreamingTrack && it.track.id == trackId
         } as QueueEntry.StreamingTrack?
 
