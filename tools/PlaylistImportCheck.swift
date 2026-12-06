@@ -17,5 +17,26 @@ struct PlaylistImportCheck {
         precondition(privateLists.first?.songs.count == 2 && privateLists.first?.songs.first?.artist == "Y")
         let roundtrip = try JSONDecoder().decode(PhonePlaylist.self, from: JSONEncoder().encode(list))
         precondition(roundtrip.songs.map(\.title) == ["B", "A", "B"])
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let media = OfflineAudio(directory: root.appendingPathComponent("offline"))
+        let temp = root.appendingPathComponent("part")
+        let video = "abcdefghijk"
+        precondition(media.location("../x") == nil)
+        try Data("<html>bad</html>".utf8).write(to: temp)
+        do {
+            try media.install(temp, id: video, mime: "application/octet-stream", expected: -1)
+            preconditionFailure("HTML accepted as audio")
+        } catch is URLError {}
+        let header = Data([0, 0, 0, 24] + Array("ftypM4A ".utf8))
+        try header.write(to: temp)
+        do {
+            try media.install(temp, id: video, mime: "audio/mp4", expected: 99)
+            preconditionFailure("Partial file accepted")
+        } catch is URLError {}
+        precondition(media.savedIDs().isEmpty)
+        try media.install(temp, id: video, mime: "audio/mp4", expected: Int64(header.count))
+        precondition(OfflineAudio(directory: media.directory).savedIDs() == [video])
     }
 }

@@ -7,11 +7,14 @@ final class SpotifyLibrary: ObservableObject {
     @Published private(set) var lists: [PhonePlaylist] = []
     @Published var status = ""
     @Published private(set) var busy = false
+    @Published private(set) var downloaded: Set<String> = []
+    private let audio = OfflineAudio(directory: URL.applicationSupportDirectory.appending(path: "PlakOffline"))
     private var operation: Task<Void, Never>?
     private let file = URL.applicationSupportDirectory.appending(path: "spotify-lists-v1.json")
     private var readable = true
 
     init() {
+        downloaded = audio.savedIDs()
         if FileManager.default.fileExists(atPath: file.path) {
             do { lists = try JSONDecoder().decode([PhonePlaylist].self, from: Data(contentsOf: file)) }
             catch { readable = false; status = "Kayıtlı listeler okunamadı." }
@@ -48,7 +51,7 @@ final class SpotifyLibrary: ObservableObject {
         operation = Task {
             defer { busy = false; operation = nil }
             do { try await action() }
-            catch { status = Task.isCancelled ? "Durduruldu. Kaydedilen eşleşmeler korunuyor." : error.localizedDescription }
+            catch { status = Task.isCancelled ? "Durduruldu. Tamamlanan kayıtlar korunuyor." : error.localizedDescription }
         }
     }
 
@@ -103,9 +106,51 @@ final class SpotifyLibrary: ObservableObject {
         status = "\(updated[index].name) · \(matches)/\(updated[index].songs.count) eşleşti."
     }
 
-    func play(_ list: PhonePlaylist, row: Int) {
-        let playable = list.songs.filter { !$0.video.isEmpty }
-        let start = list.songs.prefix(row).filter { !$0.video.isEmpty }.count
+    func download(_ list: PhonePlaylist) {
+        run {
+            let songs = list.songs.filter { !$0.video.isEmpty }
+            var failed = Set<String>()
+            for (index, song) in songs.enumerated() {
+                try Task.checkCancellation()
+                if self.downloaded.contains(song.video) || failed.contains(song.video) { continue }
+                self.status = "İndiriliyor · \(index + 1)/\(songs.count) · \(song.title)"
+                do {
+                    let raw = try await PlaylistImportPlayer.shared.downloadUrl(video: song.video, title: song.title,
+                        artist: song.artist, duration: song.duration)
+                    guard let url = URL(string: raw), url.scheme == "https" else { throw URLError(.badURL) }
+                    let (temporary, response) = try await URLSession.shared.download(from: url)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    try Task.checkCancellation()
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                    try self.audio.install(temporary, id: song.video, mime: response.mimeType ?? "",
+                                          expected: response.expectedContentLength)
+                    self.downloaded.insert(song.video)
+                } catch {
+                    try Task.checkCancellation()
+                    if let network = error as? URLError, [.notConnectedToInternet, .networkConnectionLost].contains(network.code) { throw error }
+                    if (error as NSError).domain == NSCocoaErrorDomain { throw error }
+                    failed.insert(song.video)
+                }
+            }
+            self.status = "\(songs.filter { self.downloaded.contains($0.video) }.count)/\(songs.count) eşleşmiş parça indirildi."
+        }
+    }
+
+    func play(_ list: PhonePlaylist, row: Int, offline: Bool = false) {
+        var playable = [ImportedSong]()
+        var start: Int?
+        for (index, original) in list.songs.enumerated() where !original.video.isEmpty {
+            var song = original
+            song.localPath = nil
+            if downloaded.contains(song.video), let url = audio.location(song.video) {
+                if FileManager.default.isReadableFile(atPath: url.path) { song.localPath = url.path }
+                else { downloaded.remove(song.video) }
+            }
+            if offline && song.localPath == nil { continue }
+            if index >= row && start == nil { start = playable.count }
+            playable.append(song)
+        }
+        guard let start else { status = "Çalınabilecek parça bulunamadı."; return }
         Task {
             do {
                 let data = try JSONEncoder().encode(playable)
@@ -146,7 +191,19 @@ struct SpotifyLibraryView: View {
             .navigationDestination(for: String.self) { id in
                 if let list = library.lists.first(where: { $0.id == id }) {
                     List {
-                        if library.busy { Text(library.status); Button("Durdur") { library.cancel() } }
+                        let saved = list.songs.filter { library.downloaded.contains($0.video) }.count
+                        let matched = list.songs.filter { !$0.video.isEmpty }.count
+                        if matched > 0 {
+                            Text("\(saved)/\(matched) eşleşmiş parça cihazda")
+                            if saved < matched {
+                                Button("Çevrimdışı dinlemek için indir") { library.download(list) }.disabled(library.busy)
+                            }
+                            if saved > 0 {
+                                Button("İndirilenleri sırayla çal") { library.play(list, row: 0, offline: true) }
+                            }
+                        }
+                        if !library.status.isEmpty { Text(library.status) }
+                        if library.busy { Button("Durdur") { library.cancel() } }
                         else if list.songs.contains(where: { $0.video.isEmpty }) {
                             Button("Eksik eşleşmeleri tekrar dene") { library.resume(id) }
                         }
@@ -156,6 +213,7 @@ struct SpotifyLibraryView: View {
                                 VStack(alignment: .leading) {
                                     Text(song.title)
                                     Text(song.artist).font(.subheadline)
+                                    if library.downloaded.contains(song.video) { Label("Cihazda", systemImage: "arrow.down.circle").font(.caption) }
                                     if song.video.isEmpty { Text(song.checked ? "Eşleşmedi" : "Bekliyor").font(.caption) }
                                 }
                             }.disabled(song.video.isEmpty)

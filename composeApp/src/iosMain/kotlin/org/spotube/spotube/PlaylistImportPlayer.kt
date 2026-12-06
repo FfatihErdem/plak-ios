@@ -10,12 +10,27 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.newpipe.NewPipeService
+import org.spotube.spotube.core.server.StreamRequest
+import org.spotube.spotube.core.server.StreamingUrlRepository
+import org.spotube.spotube.modules.settings.SettingsRepository
 
 @Serializable
-private data class ImportedRecording(val video: String, val title: String, val artist: String, val duration: Long = 0)
+private data class ImportedRecording(
+    val video: String, val title: String, val artist: String, val duration: Long = 0,
+    val localPath: String? = null
+) {
+    fun metadata() = MetadataTrack(
+        id = video, title = title, durationMs = duration, trackNumber = null, discNumber = null,
+        artists = listOf(MetadataArtist.Basic("youtube-uploader:$artist", artist, emptyList(), null)),
+        album = null, thumbnails = null, explicit = null, popularity = null, isrcCode = null,
+        externalUri = "https://www.youtube.com/watch?v=$video"
+    )
+}
 
 object PlaylistImportPlayer : KoinComponent {
     private val queue: AudioPlayerQueue by inject()
+    private val streams: StreamingUrlRepository by inject()
+    private val settings: SettingsRepository by inject()
     private val source = NewPipeService()
     private fun words(s: String) = s.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }
         .joinToString("").split(' ').filter { it.isNotEmpty() }
@@ -40,16 +55,22 @@ object PlaylistImportPlayer : KoinComponent {
     }
 
     @Throws(Exception::class)
+    suspend fun downloadUrl(video: String, title: String, artist: String, duration: Long): String {
+        require(video.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val prefs = settings.userSettings.value
+        val stream = streams.resolveStreamInfo(ImportedRecording(video, title, artist, duration).metadata(),
+            request = StreamRequest(prefs.downloadMusicFormat, prefs.downloadMusicQuality, progressiveOnly = true))
+        return stream?.url.orEmpty()
+    }
+
+    @Throws(Exception::class)
     suspend fun play(records: String, index: Int) {
         val tracks = Json { ignoreUnknownKeys = true }.decodeFromString<List<ImportedRecording>>(records)
         require(index in tracks.indices)
         val entries = tracks.map { r ->
-            QueueEntry.StreamingTrack(MetadataTrack(
-                id = r.video, title = r.title, durationMs = r.duration, trackNumber = null, discNumber = null,
-                artists = listOf(MetadataArtist.Basic("youtube-uploader:${r.artist}", r.artist, emptyList(), null)),
-                album = null, thumbnails = null, explicit = null, popularity = null, isrcCode = null,
-                externalUri = "https://www.youtube.com/watch?v=${r.video}"
-            ), "")
+            r.localPath?.let { path ->
+                QueueEntry.LocalTrack(r.title, listOf(r.artist), r.duration, null, url = path)
+            } ?: QueueEntry.StreamingTrack(r.metadata(), "")
         }
         queue.load(entries, autoPlay = true, startPosition = index)
     }

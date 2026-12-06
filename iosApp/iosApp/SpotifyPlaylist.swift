@@ -6,6 +6,8 @@ struct ImportedSong: Codable {
     var duration: Int64
     var video = ""
     var checked = false
+    // Populated only for the playback request, never persisted in the playlist file.
+    var localPath: String? = nil
 }
 
 struct PhonePlaylist: Identifiable, Codable {
