@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+configuration="${PLAK_CONFIGURATION:-Release}"
+case "$configuration" in
+  Debug|Release) ;;
+  *) echo "Unsupported Xcode configuration: $configuration" >&2; exit 2 ;;
+esac
 swiftc iosApp/iosApp/SpotifyPlaylist.swift iosApp/iosApp/OfflineAudio.swift tools/PlaylistImportCheck.swift -o "${TMPDIR:-/tmp}/plak-import-check"
 "${TMPDIR:-/tmp}/plak-import-check"
 build="$root/build/plak-ios"
@@ -21,11 +26,11 @@ git -C "$dependency" checkout --detach "$rev"
 
 chmod +x gradlew
 pod install --project-directory=iosApp
-xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp -configuration Release \
+xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp -configuration "$configuration" \
   -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$build/derived" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
 
-product="$build/derived/Build/Products/Release-iphoneos/Spotube.app"
+product="$build/derived/Build/Products/$configuration-iphoneos/Spotube.app"
 plist="$product/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$plist")" = "Plak"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" = "app.plak.personal"

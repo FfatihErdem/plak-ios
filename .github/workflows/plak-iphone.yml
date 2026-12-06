@@ -1,5 +1,14 @@
 name: Plak iPhone
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: iPhone derleme türü
+        type: choice
+        default: Release
+        options:
+          - Release
+          - Debug
 permissions:
   contents: read
 jobs:
@@ -21,8 +30,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.1
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-disabled: true
+          cache-provider: basic
       - run: bash tools/build-plak-ios.sh
+        env:
+          PLAK_CONFIGURATION: ${{ inputs.configuration }}
       - name: Save the iPhone package as a draft release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
