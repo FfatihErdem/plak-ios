@@ -17,10 +17,11 @@ struct OfflineAudio {
 
     func install(_ temporary: URL, id: String, mime: String, expected: Int64) throws {
         guard let target = location(id) else { throw URLError(.badURL) }
-        let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size > 0, expected < 0 || Int64(size) == expected else { throw URLError(.cannotDecodeContentData) }
         let handle = try FileHandle(forReadingFrom: temporary)
         defer { try? handle.close() }
+        let size = try handle.seekToEnd()
+        guard size > 0, expected < 0 || size == UInt64(expected) else { throw URLError(.cannotDecodeContentData) }
+        try handle.seek(toOffset: 0)
         let prefix = Array(try handle.read(upToCount: 16) ?? Data())
         let recognizable = prefix.starts(with: [0x1a, 0x45, 0xdf, 0xa3]) ||
             prefix.dropFirst(4).starts(with: "ftyp".utf8) || prefix.starts(with: "OggS".utf8) ||
