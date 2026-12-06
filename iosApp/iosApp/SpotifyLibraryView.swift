@@ -57,6 +57,25 @@ final class SpotifyLibrary: ObservableObject {
 
     func cancel() { operation?.cancel() }
 
+    func createAlbum(_ name: String) {
+        guard !busy, let album = PhonePlaylist.personalAlbum(named: name) else { return }
+        do {
+            try save(lists + [album])
+            status = "\(album.name) oluşturuldu."
+        } catch { status = error.localizedDescription }
+    }
+
+    func add(_ song: ImportedSong, to albumID: String) {
+        guard !busy, let index = lists.firstIndex(where: { $0.id == albumID && $0.isPersonalAlbum }) else { return }
+        var updated = lists
+        updated[index].songs.append(song)
+        do {
+            try save(updated)
+            status = "\(song.title), \(updated[index].name) albümüne eklendi."
+            if song.video.isEmpty { resume(albumID) }
+        } catch { status = error.localizedDescription }
+    }
+
     func importLink(_ link: String) {
         guard let id = SpotifyPlaylist.playlistID(link) else {
             status = "open.spotify.com/playlist/… biçiminde bir liste bağlantısı gir."; return
@@ -164,10 +183,30 @@ struct SpotifyLibraryView: View {
     @StateObject private var library = SpotifyLibrary()
     @State private var link = ""
     @State private var picking = false
+    @State private var namingAlbum = false
+    @State private var albumName = ""
+    @State private var addingSong = false
+    @State private var songTitle = ""
+    @State private var artist = ""
+
+    private var albums: [PhonePlaylist] { library.lists.filter(\.isPersonalAlbum) }
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Albümlerim") {
+                    Button { albumName = ""; namingAlbum = true } label: {
+                        Label("Albüm oluştur", systemImage: "plus.circle")
+                    }.disabled(library.busy)
+                    ForEach(albums) { album in
+                        NavigationLink(value: album.id) {
+                            VStack(alignment: .leading) {
+                                Text(album.name)
+                                Text("\(album.songs.count) parça").font(.caption)
+                            }
+                        }
+                    }
+                }
                 Section {
                     TextField("Spotify liste bağlantısı", text: $link)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -178,7 +217,7 @@ struct SpotifyLibraryView: View {
                 }
                 if !library.status.isEmpty { Text(library.status) }
                 if library.busy { Button("Durdur") { library.cancel() } }
-                ForEach(library.lists) { list in
+                ForEach(library.lists.filter { !$0.isPersonalAlbum }) { list in
                     NavigationLink(value: list.id) {
                         VStack(alignment: .leading) {
                             Text(list.name)
@@ -187,12 +226,33 @@ struct SpotifyLibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Spotify listelerim")
+            .navigationTitle("Kitaplığım")
+            .alert("Albüm oluştur", isPresented: $namingAlbum) {
+                TextField("Albüm adı", text: $albumName)
+                Button("Oluştur") { library.createAlbum(albumName) }
+                    .disabled(albumName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Vazgeç", role: .cancel) {}
+            }
             .navigationDestination(for: String.self) { id in
                 if let list = library.lists.first(where: { $0.id == id }) {
                     List {
                         let saved = list.songs.filter { library.downloaded.contains($0.video) }.count
                         let matched = list.songs.filter { !$0.video.isEmpty }.count
+                        if list.isPersonalAlbum {
+                            Button("Şarkı ekle") {
+                                songTitle = ""; artist = ""; addingSong = true
+                            }.disabled(library.busy)
+                            .alert("Albüme şarkı ekle", isPresented: $addingSong) {
+                                TextField("Şarkı adı", text: $songTitle)
+                                TextField("Sanatçı", text: $artist)
+                                Button("Ekle") {
+                                    let title = songTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    library.add(ImportedSong(title: title,
+                                        artist: artist.trimmingCharacters(in: .whitespacesAndNewlines), duration: 0), to: id)
+                                }.disabled(songTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                Button("Vazgeç", role: .cancel) {}
+                            }
+                        }
                         if matched > 0 {
                             Text("\(saved)/\(matched) eşleşmiş parça cihazda")
                             if saved < matched {
@@ -209,14 +269,26 @@ struct SpotifyLibraryView: View {
                         }
                         ForEach(list.songs.indices, id: \.self) { row in
                             let song = list.songs[row]
-                            Button { library.play(list, row: row) } label: {
+                            HStack {
+                              Button { library.play(list, row: row) } label: {
                                 VStack(alignment: .leading) {
                                     Text(song.title)
                                     Text(song.artist).font(.subheadline)
                                     if library.downloaded.contains(song.video) { Label("Cihazda", systemImage: "arrow.down.circle").font(.caption) }
                                     if song.video.isEmpty { Text(song.checked ? "Eşleşmedi" : "Bekliyor").font(.caption) }
                                 }
-                            }.disabled(song.video.isEmpty)
+                              }.buttonStyle(.borderless).disabled(song.video.isEmpty)
+                              Spacer()
+                              if !list.isPersonalAlbum && !albums.isEmpty {
+                                  Menu {
+                                      ForEach(albums) { album in
+                                          Button(album.name) { library.add(song, to: album.id) }
+                                      }
+                                  } label: {
+                                      Image(systemName: "plus.circle")
+                                  }.accessibilityLabel("Albüme ekle").disabled(library.busy)
+                              }
+                            }
                         }
                     }.navigationTitle(list.name)
                 }

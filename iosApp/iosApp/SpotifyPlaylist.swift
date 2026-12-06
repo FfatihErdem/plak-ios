@@ -14,6 +14,14 @@ struct PhonePlaylist: Identifiable, Codable {
     var id: String
     var name: String
     var songs: [ImportedSong]
+
+    var isPersonalAlbum: Bool { id.hasPrefix("album:") }
+
+    static func personalAlbum(named name: String) -> PhonePlaylist? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return PhonePlaylist(id: "album:" + UUID().uuidString, name: trimmed, songs: [])
+    }
 }
 
 enum SpotifyPlaylist {

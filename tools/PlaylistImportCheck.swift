@@ -16,6 +16,11 @@ struct PlaylistImportCheck {
         let privateLists = try SpotifyPlaylist.exported(Data(export.utf8))
         precondition(privateLists.first?.songs.count == 2 && privateLists.first?.songs.first?.artist == "Y")
         let roundtrip = try JSONDecoder().decode(PhonePlaylist.self, from: JSONEncoder().encode(list))
+        precondition(!roundtrip.isPersonalAlbum && PhonePlaylist.personalAlbum(named: "  ") == nil)
+        var album = PhonePlaylist.personalAlbum(named: "  Yol  ")!
+        album.songs.append(list.songs[0])
+        let restored = try JSONDecoder().decode(PhonePlaylist.self, from: JSONEncoder().encode(album))
+        precondition(restored.isPersonalAlbum && restored.name == "Yol" && restored.songs.first?.title == "B")
         precondition(roundtrip.songs.map(\.title) == ["B", "A", "B"])
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

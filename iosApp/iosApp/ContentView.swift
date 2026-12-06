@@ -31,7 +31,7 @@ struct ContentView: View {
             ComposeView().ignoresSafeArea(.container, edges: .top)
                 .tabItem { Label("Plak", systemImage: "music.note") }
             SpotifyLibraryView()
-                .tabItem { Label("Spotify listelerim", systemImage: "music.note.list") }
+                .tabItem { Label("Kitaplığım", systemImage: "music.note.list") }
         }
     }
 }
