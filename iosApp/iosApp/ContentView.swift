@@ -27,12 +27,7 @@ struct ComposeView: UIViewControllerRepresentable {
 
 struct ContentView: View {
     var body: some View {
-        TabView {
-            ComposeView().ignoresSafeArea(.container, edges: .top)
-                .tabItem { Label("Plak", systemImage: "music.note") }
-            SpotifyLibraryView()
-                .tabItem { Label("Kitaplığım", systemImage: "music.note.list") }
-        }
+        ComposeView().ignoresSafeArea(.container)
     }
 }
 
