@@ -36,6 +36,7 @@ import org.koin.core.component.inject
 import org.spotube.spotube.modules.settings.SettingsRepository
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * iOS player. Playback is done by MobileVLCKit through [NativePlayerEngine]; AVPlayer misreports the
@@ -147,7 +148,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         mediaSession.configure(
             onPlay = { scope.launch { play() } },
             onPause = { scope.launch { pause() } },
-            onSeek = { seconds -> scope.launch { seekTo(seconds.milliseconds) } },
+            onSeek = { positionSeconds -> scope.launch { seekTo(positionSeconds.seconds) } },
             onNext = { scope.launch { skipToNext() } },
             onPrevious = { scope.launch { skipToPrevious() } })
     }
