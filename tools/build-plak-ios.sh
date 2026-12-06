@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+swiftc iosApp/iosApp/SpotifyPlaylist.swift tools/PlaylistImportCheck.swift -o "${TMPDIR:-/tmp}/plak-import-check"
+"${TMPDIR:-/tmp}/plak-import-check"
 build="$root/build/plak-ios"
 dependency="$build/ComposeNativeWebview"
 rev=b11ac748de1219f9432338c067a2c5dafef3072a
