@@ -51,16 +51,11 @@ fun PlayerHeartButton(
     val savedTrackIds by savedTracksViewModel.savedTrackIdsFlow.collectAsStateWithLifecycle()
     val pendingSavedTrackIds by savedTracksViewModel.pendingSavedTrackIds.collectAsStateWithLifecycle()
 
-    val isInSavedIds = if (currentTrackId != null) currentTrackId in savedTrackIds else false
-    val isLiked = if (isSavedTrackState is SavedState.Success) {
-        isSavedTrackState.data.firstOrNull() == true || isInSavedIds
-    } else {
-        isInSavedIds
-    }
+    val isLiked = currentTrackId in savedTrackIds
 
     MillenniumIconButton(
         onClick = { currentTrackId?.let { savedTracksViewModel.toggleSavedTrack(it, isLiked) } },
-        enabled = isSavedTrackState is SavedState.Success,
+        enabled = currentTrackId != null && (isLiked || isSavedTrackState is SavedState.Success),
         loading = currentTrackId != null && currentTrackId in pendingSavedTrackIds,
         style = MillenniumIconButtonStyle.Secondary) {
         AppIcon(

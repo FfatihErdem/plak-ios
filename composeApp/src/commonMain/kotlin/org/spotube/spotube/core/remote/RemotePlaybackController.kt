@@ -18,6 +18,7 @@
 package org.spotube.spotube.core.remote
 
 import co.touchlab.kermit.Logger
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -74,7 +75,8 @@ sealed interface PlaybackDestinationRequest {
         val id: String,
         val startTrack: MetadataTrack? = null,
         val shuffle: Boolean = false,
-        val artistTracks: List<MetadataTrack>? = null) : PlaybackDestinationRequest
+        val displayedTracks: List<MetadataTrack>? = null,
+        val nextPage: PaginationStrategy? = null) : PlaybackDestinationRequest
 
     data class Track(
         override val title: String,
@@ -148,8 +150,9 @@ class RemotePlaybackController(
         title: String,
         startTrack: MetadataTrack? = null,
         shuffle: Boolean = false,
-        artistTracks: List<MetadataTrack>? = null) {
-        request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle, artistTracks))
+        displayedTracks: List<MetadataTrack>? = null,
+        nextPage: PaginationStrategy? = null) {
+        request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle, displayedTracks, nextPage))
     }
 
     fun requestCollectionAddToQueue(type: RemoteCollectionType, id: String, title: String) {
@@ -289,7 +292,7 @@ class RemotePlaybackController(
                     RemoteCollectionType.Playlist -> when (request.action) {
                         PlaybackDestinationAction.Play -> {
                             if (startTrack != null) {
-                                collectionPlaybackHelper.playPlaylistFromTrack(request.id, startTrack)
+                                collectionPlaybackHelper.playPlaylistFromTrack(request.id, startTrack, request.displayedTracks, request.nextPage)
                             } else {
                                 collectionPlaybackHelper.playPlaylist(request.id, request.shuffle)
                             }
@@ -315,7 +318,7 @@ class RemotePlaybackController(
                     RemoteCollectionType.ArtistTopTracks -> when (request.action) {
                         PlaybackDestinationAction.Play -> {
                             if (startTrack != null) {
-                                collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack, request.artistTracks)
+                                collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack, request.displayedTracks)
                             } else {
                                 collectionPlaybackHelper.playArtistTopTracks(request.id)
                             }
@@ -401,7 +404,8 @@ class RemotePlaybackController(
                             RemoteCollectionType.SavedTracks -> "spotube://saved_tracks"
                         }
                         when (request.action) {
-                            PlaybackDestinationAction.Play -> RemoteControlCommand.Play(source, request.shuffle)
+                            PlaybackDestinationAction.Play -> request.startTrack?.let { RemoteControlCommand.PlayTrack(it) }
+                                ?: RemoteControlCommand.Play(source, request.shuffle)
                             PlaybackDestinationAction.AddToQueue -> RemoteControlCommand.AddToQueue(source)
                             PlaybackDestinationAction.PlayNext -> RemoteControlCommand.PlayNext(source)
                         }

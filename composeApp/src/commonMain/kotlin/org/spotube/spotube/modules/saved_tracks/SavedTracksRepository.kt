@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,7 +93,7 @@ class SavedTracksRepository(
                         tracks
                     }
                 }
-                savedTrackIds.value += tracks.items.map { it.id }.toSet()
+                savedTrackIds.update { known -> known + tracks.items.map { it.id }.toSet() }
                 tracks
             }
         }
@@ -117,7 +118,7 @@ class SavedTracksRepository(
             }
             savedTracksCache.invalidateAll()
             totalCountCache.invalidateAll()
-            savedTrackIds.value += ids.toSet()
+            savedTrackIds.update { known -> known + ids.toSet() }
             _libraryChanges.value++
         }
     }
@@ -131,7 +132,7 @@ class SavedTracksRepository(
             }
             savedTracksCache.invalidateAll()
             totalCountCache.invalidateAll()
-            savedTrackIds.value -= ids.toSet()
+            savedTrackIds.update { known -> known - ids.toSet() }
             _libraryChanges.value++
         }
     }
@@ -153,7 +154,7 @@ class SavedTracksRepository(
             val savedIds =
                 unknownIds.filterIndexed { index, string -> savedStates.getOrNull(index) == true }
                     .toSet()
-            savedTrackIds.value += savedIds
+            savedTrackIds.update { known -> known + savedIds }
             savedStates
         } ?: unknownIds.map { false }
 

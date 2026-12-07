@@ -17,6 +17,9 @@
 
 package org.spotube.spotube.core.playback
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
@@ -35,6 +38,9 @@ class CollectionPlaybackHelper(
     private val artistRepository: ArtistRepository,
     private val audioPlayerQueue: AudioPlayerQueue,
     private val blacklistRepository: BlacklistRepository) {
+    private val playlistLoadLock = Mutex()
+    private var activePlaylistLoad: Any? = null
+
     suspend fun playAlbum(albumId: String, shuffle: Boolean = false) {
         if (!shuffle && audioPlayerQueue.isAlbumPlaying(albumId)) return
         val entries = fetchAllAlbumTracks(albumId).let { if (shuffle) it.shuffled() else it }
@@ -115,28 +121,45 @@ class CollectionPlaybackHelper(
         }
     }
 
-    suspend fun playPlaylistFromTrack(playlistId: String, track: MetadataTrack) {
-        val entries = fetchAllPlaylistTracks(playlistId)
-        if (entries.isEmpty()) return
+    suspend fun playPlaylistFromTrack(
+        playlistId: String,
+        track: MetadataTrack,
+        displayed: List<MetadataTrack>?,
+        nextPage: PaginationStrategy?
+    ) {
+        val collection = QueueCollectionEntry.Playlist(playlistId)
+        val blockedTracks = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
+        val blockedArtists = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
+        fun entries(tracks: List<MetadataTrack>) = tracks.filterNot {
+            isTrackBlacklisted(it, blockedTracks, blockedArtists)
+        }.map { QueueEntry.StreamingTrack(track = it, url = "") }
 
-        val queue = audioPlayerQueue.getQueue()
-        val queueIndex = queue.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
+        // An explicit tap can play even an item excluded from automatic playback.
+        val visible = displayed.orEmpty()
+        val selected = visible.indexOfFirst { it.matchesTrack(track) }
+        val before = entries(if (selected < 0) visible else visible.take(selected))
+        val initial = before + QueueEntry.StreamingTrack(track, url = "") +
+            entries(if (selected < 0) emptyList() else visible.drop(selected + 1))
+        val load = Any()
+        playlistLoadLock.withLock {
+            activePlaylistLoad = load
+            audioPlayerQueue.load(initial, autoPlay = true, startPosition = before.size, collectionEntry = collection)
         }
-        if (queueIndex >= 0) {
-            audioPlayerQueue.jumpTo(queueIndex)
-            return
+
+        var cursor = nextPage
+        val visited = mutableSetOf<PaginationStrategy>()
+        var expected: List<QueueEntry> = initial
+        while (cursor != null && visited.add(cursor)) {
+            val page = playlistRepository.getPlaylistTracks(playlistId, cursor) ?: break
+            val more = entries(page.items)
+            playlistLoadLock.withLock {
+                if (activePlaylistLoad !== load || audioPlayerQueue.getCurrentCollectionEntry() != collection ||
+                    audioPlayerQueue.getQueue() != expected) return
+                audioPlayerQueue.addAllToQueue(more, collection)
+            }
+            expected = expected + more
+            cursor = page.nextPagination
         }
-
-        val startPosition = entries.indexOfFirst { entry ->
-            (entry as? QueueEntry.StreamingTrack)?.track?.matchesTrack(track) == true
-        }.coerceAtLeast(0)
-
-        audioPlayerQueue.load(
-            entries = entries,
-            autoPlay = true,
-            startPosition = startPosition,
-            collectionEntry = QueueCollectionEntry.Playlist(playlistId))
     }
 
     suspend fun playSavedTracks(shuffle: Boolean = false) {
@@ -163,7 +186,7 @@ class CollectionPlaybackHelper(
     }
 
     suspend fun playArtistTopTracksFromTrack(artistId: String, track: MetadataTrack, displayed: List<MetadataTrack>? = null) {
-        val entries = fetchArtistTopTracks(artistId, displayed)
+        val entries = fetchArtistTopTracks(artistId, displayed, track)
         if (entries.isEmpty()) return
 
         when (val start = planStartFromTrack(audioPlayerQueue.getQueue(), entries, track)) {
@@ -305,12 +328,12 @@ class CollectionPlaybackHelper(
         }
     }
 
-    private suspend fun fetchArtistTopTracks(artistId: String, displayed: List<MetadataTrack>? = null): List<QueueEntry> {
+    private suspend fun fetchArtistTopTracks(artistId: String, displayed: List<MetadataTrack>? = null, selected: MetadataTrack? = null): List<QueueEntry> {
         val tracks = displayed ?: artistRepository.topTracks(artistId).orEmpty()
         val blacklistedTrackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
         val blacklistedArtistIds = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
         return tracks
-            .filter { track -> !isTrackBlacklisted(track, blacklistedTrackIds, blacklistedArtistIds) }
+            .filter { track -> selected?.matchesTrack(track) == true || !isTrackBlacklisted(track, blacklistedTrackIds, blacklistedArtistIds) }
             .map { track -> QueueEntry.StreamingTrack(track = track, url = "") }
     }
 

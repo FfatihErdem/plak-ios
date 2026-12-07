@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -387,20 +386,16 @@ sealed interface SavedState<out T> {
 fun rememberIsSavedTracks(
     trackIds: List<String>,
     repository: SavedTracksRepository = koinInject()): SavedState<List<Boolean>> {
-    val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf<SavedState<List<Boolean>>>(SavedState.Loading) }
-
-    LaunchedEffect(trackIds) {
-        scope.launch {
-            state = SavedState.Loading
-            runCatching {
-                val result = repository.isSavedTracks(trackIds)
-                state = SavedState.Success(result)
-            }.onFailure { e ->
-                state = SavedState.Error(e.message ?: getString(Res.string.common_unknown_error))
-            }
+    val libraryVersion by repository.libraryChanges.collectAsStateWithLifecycle()
+    var state by remember(trackIds, libraryVersion) { mutableStateOf<SavedState<List<Boolean>>>(SavedState.Loading) }
+    LaunchedEffect(repository, trackIds, libraryVersion) {
+        state = try {
+            SavedState.Success(repository.isSavedTracks(trackIds))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SavedState.Error(e.message ?: getString(Res.string.common_unknown_error))
         }
     }
-
     return state
 }

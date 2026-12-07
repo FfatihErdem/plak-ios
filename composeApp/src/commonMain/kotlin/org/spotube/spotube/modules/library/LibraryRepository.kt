@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -126,7 +127,7 @@ class LibraryRepository(
                 pluginManager.withScope {
                     plugin.use {
                         val result = metadataArtistAPI.savedArtists(paginationStrategy)
-                        savedArtistIds.value += result.items.map { it.id }.toSet()
+                        savedArtistIds.update { known -> known + result.items.map { it.id }.toSet() }
                         result
                     }
                 }
@@ -249,7 +250,7 @@ class LibraryRepository(
             val savedIds = unknownIds.filterIndexed { index, id ->
                 savedStates.getOrNull(index) == true
             }.toSet()
-            savedArtistIds.value += savedIds
+            savedArtistIds.update { known -> known + savedIds }
             savedStates
         } ?: unknownIds.map { false }
 
@@ -267,7 +268,7 @@ class LibraryRepository(
                 }
             }
             artistCache.invalidateAll()
-            savedArtistIds.value += ids.toSet()
+            savedArtistIds.update { known -> known + ids.toSet() }
         }
     }
 
@@ -279,7 +280,7 @@ class LibraryRepository(
                 }
             }
             artistCache.invalidateAll()
-            savedArtistIds.value -= ids.toSet()
+            savedArtistIds.update { known -> known - ids.toSet() }
         }
     }
 

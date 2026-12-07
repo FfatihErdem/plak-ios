@@ -85,7 +85,6 @@ internal val lucideIconReplacements: Map<String, ImageVector> by lazy {
         Iconsax.IconsaxMusicSquareRemoveFilled to Lucide.ListMinus,
         Iconsax.IconsaxCd to Lucide.Disc3,
         Iconsax.IconsaxHeart to Lucide.Heart,
-        Iconsax.IconsaxHeart2 to Lucide.Heart,
         Iconsax.IconsaxAdd to Lucide.Plus,
         Iconsax.IconsaxAddSquare to Lucide.SquarePlus,
         Iconsax.IconsaxCloseSquare to Lucide.SquareX,

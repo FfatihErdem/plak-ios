@@ -130,7 +130,7 @@ class ArtistViewModel(
             libraryRepository.savedArtistIdsFlow.collect {
                 val currentState = _state.value
                 if (currentState is ArtistScreenState.Loaded) {
-                    _state.value = currentState.copy(isArtistSaved = it.contains(artistId))
+                    _state.value = currentState.copy(isArtistSaved = it.contains(currentState.artist.id))
                 }
             }
         }
@@ -160,15 +160,16 @@ class ArtistViewModel(
     }
 
     fun toggleSavedArtist() {
-        if ((_state.value as? ArtistScreenState.Loaded)?.isSaving == true) return
+        val artist = _state.value as? ArtistScreenState.Loaded ?: return
+        if (artist.isSaving) return
         setSaving(true)
         viewModelScope.launch {
             runCatching {
-                val isLiked = libraryRepository.isSavedArtists(listOf(artistId)).firstOrNull() ?: false
+                val isLiked = libraryRepository.isSavedArtists(listOf(artist.artist.id)).firstOrNull() ?: false
                 if (isLiked) {
-                    libraryRepository.removeSavedArtists(listOf(artistId))
+                    libraryRepository.removeSavedArtists(listOf(artist.artist.id))
                 } else {
-                    libraryRepository.saveArtists(listOf(artistId))
+                    libraryRepository.saveArtists(listOf(artist.artist.id))
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to toggle saved artist" }
@@ -288,7 +289,7 @@ class ArtistViewModel(
             id = artistId,
             title = artistName,
             startTrack = track,
-            artistTracks = (_state.value as? ArtistScreenState.Loaded)?.topTracks)
+            displayedTracks = (_state.value as? ArtistScreenState.Loaded)?.topTracks)
     }
     fun addTracksToJam(tracks: List<MetadataTrack>) {
         remotePlaybackController.addTracksToJam(tracks)
@@ -392,10 +393,14 @@ class ArtistViewModel(
                 repository.artistOverview(artistId)
             }.onSuccess { overview ->
                 if (overview != null) {
+                    viewModelScope.launch {
+                        runCatching { libraryRepository.isSavedArtists(listOf(overview.artist.id)) }
+                            .onFailure { logger.w(it) { "Could not load artist follow status" } }
+                    }
                     savedTracksRepository.isSavedTracks(overview.top10Tracks.map { it.id })
                     _state.value = ArtistScreenState.Loaded(
                         artist = overview.artist,
-                        isArtistSaved = libraryRepository.savedArtistIdsFlow.value.contains(artistId),
+                        isArtistSaved = libraryRepository.savedArtistIdsFlow.value.contains(overview.artist.id),
                         topTracks = overview.top10Tracks,
                         albums = overview.albums.items,
                         albumsNextPagination = overview.albums.nextPagination,

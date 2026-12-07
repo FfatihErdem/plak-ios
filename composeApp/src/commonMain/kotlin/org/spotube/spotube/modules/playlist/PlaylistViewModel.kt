@@ -265,12 +265,15 @@ class PlaylistViewModel(
     }
 
     fun playPlaylistFromTrack(track: MetadataTrack) {
-        val title = (_state.value as? PlaylistScreenState.Data)?.playlist?.title ?: "Playlist"
+        val page = _state.value as? PlaylistScreenState.Data ?: return
+        val title = page.playlist?.title ?: "Playlist"
         remotePlaybackController.requestCollectionPlay(
             type = RemoteCollectionType.Playlist,
             id = playlistId,
             title = title,
-            startTrack = track)
+            startTrack = track,
+            displayedTracks = page.tracks,
+            nextPage = page.nextPagination)
     }
 
     fun refresh() {

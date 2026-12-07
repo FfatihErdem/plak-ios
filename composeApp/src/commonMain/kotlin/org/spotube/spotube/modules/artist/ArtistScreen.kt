@@ -87,6 +87,7 @@ import org.spotube.spotube.core.ui.component.dragScrollable
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxHeart2
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.spotube.spotube.resources.iconsax.IconsaxUserRemove
@@ -520,6 +521,7 @@ private fun ArtistHeaderActions(
                 loading = isSaving,
                 style = MillenniumButtonStyle.Secondary
             ) {
+                AppIcon(imageVector = Iconsax.IconsaxHeart2, contentDescription = null, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(Res.string.artist_following),
                     textAlign = TextAlign.Center,
