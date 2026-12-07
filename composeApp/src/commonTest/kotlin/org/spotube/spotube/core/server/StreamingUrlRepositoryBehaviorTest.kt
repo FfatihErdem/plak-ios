@@ -126,6 +126,24 @@ class StreamingUrlRepositoryBehaviorTest {
     }
 
     @Test
+    fun `download skips failed and manifest only sources`() = runTest {
+        val h = Harness()
+        val api = h.selectPlugin("pluginA").audioAPI
+        api.onGetStreamsByTrack = { listOf(basicSource("broken"), basicSource("manifest"), basicSource("file")) }
+        api.onGetStreamsOfAudioSource = { source ->
+            when (source.id) {
+                "broken" -> error("Source unavailable")
+                "manifest" -> listOf(streamedSource(source.id, listOf(stream("manifest").copy(protocol = StreamProtocol.HLS))))
+                else -> listOf(streamedSource(source.id, listOf(stream("audio"))))
+            }
+        }
+        val settings = h.settings.userSettings.value
+        val info = h.repository.resolveStreamInfo(track("t"), request = StreamRequest(
+            settings.downloadMusicFormat, settings.downloadMusicQuality, progressiveOnly = true))
+        assertEquals("audio", info?.url)
+    }
+
+    @Test
     fun `returns null when no audio plugin is selected`() = runTest {
         val h = Harness()
         val info = h.repository.resolveStreamInfo(track("t1"))

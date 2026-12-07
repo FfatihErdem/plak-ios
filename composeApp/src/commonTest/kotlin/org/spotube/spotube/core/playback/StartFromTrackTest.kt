@@ -51,7 +51,7 @@ class StartFromTrackTest {
     }
 
     @Test
-    fun unknownTrackStartsFromTheTop() {
-        assertEquals(StartFromTrack.Load(0), planStartFromTrack(emptyList(), topTracks, track("nope")))
+    fun unknownTrackDoesNotStartAnotherTrack() {
+        assertEquals(StartFromTrack.Missing, planStartFromTrack(emptyList(), topTracks, track("nope")))
     }
 }

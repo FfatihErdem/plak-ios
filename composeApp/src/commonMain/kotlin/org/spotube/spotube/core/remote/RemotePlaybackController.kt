@@ -73,7 +73,8 @@ sealed interface PlaybackDestinationRequest {
         val type: RemoteCollectionType,
         val id: String,
         val startTrack: MetadataTrack? = null,
-        val shuffle: Boolean = false) : PlaybackDestinationRequest
+        val shuffle: Boolean = false,
+        val artistTracks: List<MetadataTrack>? = null) : PlaybackDestinationRequest
 
     data class Track(
         override val title: String,
@@ -146,8 +147,9 @@ class RemotePlaybackController(
         id: String,
         title: String,
         startTrack: MetadataTrack? = null,
-        shuffle: Boolean = false) {
-        request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle))
+        shuffle: Boolean = false,
+        artistTracks: List<MetadataTrack>? = null) {
+        request(PlaybackDestinationRequest.Collection(title, PlaybackDestinationAction.Play, type, id, startTrack, shuffle, artistTracks))
     }
 
     fun requestCollectionAddToQueue(type: RemoteCollectionType, id: String, title: String) {
@@ -313,7 +315,7 @@ class RemotePlaybackController(
                     RemoteCollectionType.ArtistTopTracks -> when (request.action) {
                         PlaybackDestinationAction.Play -> {
                             if (startTrack != null) {
-                                collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack)
+                                collectionPlaybackHelper.playArtistTopTracksFromTrack(request.id, startTrack, request.artistTracks)
                             } else {
                                 collectionPlaybackHelper.playArtistTopTracks(request.id)
                             }

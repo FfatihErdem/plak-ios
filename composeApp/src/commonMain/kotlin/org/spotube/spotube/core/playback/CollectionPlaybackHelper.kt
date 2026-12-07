@@ -162,11 +162,12 @@ class CollectionPlaybackHelper(
         }
     }
 
-    suspend fun playArtistTopTracksFromTrack(artistId: String, track: MetadataTrack) {
-        val entries = fetchArtistTopTracks(artistId)
+    suspend fun playArtistTopTracksFromTrack(artistId: String, track: MetadataTrack, displayed: List<MetadataTrack>? = null) {
+        val entries = fetchArtistTopTracks(artistId, displayed)
         if (entries.isEmpty()) return
 
         when (val start = planStartFromTrack(audioPlayerQueue.getQueue(), entries, track)) {
+            StartFromTrack.Missing -> return
             is StartFromTrack.Jump -> audioPlayerQueue.jumpTo(start.index)
             is StartFromTrack.Load -> audioPlayerQueue.load(
                 entries = entries,
@@ -304,8 +305,8 @@ class CollectionPlaybackHelper(
         }
     }
 
-    private suspend fun fetchArtistTopTracks(artistId: String): List<QueueEntry> {
-        val tracks = artistRepository.topTracks(artistId).orEmpty()
+    private suspend fun fetchArtistTopTracks(artistId: String, displayed: List<MetadataTrack>? = null): List<QueueEntry> {
+        val tracks = displayed ?: artistRepository.topTracks(artistId).orEmpty()
         val blacklistedTrackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
         val blacklistedArtistIds = blacklistRepository.getArtistsSnapshot().map { it.id }.toSet()
         return tracks
@@ -322,6 +323,7 @@ class CollectionPlaybackHelper(
 }
 
 internal sealed interface StartFromTrack {
+    data object Missing : StartFromTrack
     /** The queue already holds this list: just jump to the tapped track. */
     data class Jump(val index: Int) : StartFromTrack
     /** Load the list and start at the tapped track. */
@@ -333,13 +335,14 @@ internal sealed interface StartFromTrack {
  * (e.g. an artist's top tracks). The queue only counts as "already this list" when it holds
  * exactly the same tracks in the same order; otherwise a matching track that happens to be in
  * some other playlist would be jumped to inside that playlist. A track not found in [entries]
- * starts from the top.
+ * is skipped.
  */
 internal fun planStartFromTrack(
     queue: List<QueueEntry>,
     entries: List<QueueEntry>,
     track: MetadataTrack): StartFromTrack {
-    val startPosition = entries.indexOfFirst { it.streamingTrack?.matchesTrack(track) == true }.coerceAtLeast(0)
+    val startPosition = entries.indexOfFirst { it.streamingTrack?.matchesTrack(track) == true }
+    if (startPosition < 0) return StartFromTrack.Missing
     val isSameQueue = queue.size == entries.size && queue.zip(entries).all { (queued, entry) ->
         val queuedTrack = queued.streamingTrack
         val entryTrack = entry.streamingTrack

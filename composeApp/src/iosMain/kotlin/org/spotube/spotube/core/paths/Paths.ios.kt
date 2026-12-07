@@ -20,7 +20,6 @@ package org.spotube.spotube.core.paths
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSDocumentDirectory
-import platform.Foundation.NSDownloadsDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
@@ -52,16 +51,7 @@ actual class Paths {
         return requireNotNull(documentDirectory?.path)
     }
 
-    actual fun getUserDownloadsDirPath(): String {
-        val downloadsDirectory: NSURL? = NSFileManager.defaultManager.URLForDirectory(
-            directory = NSDownloadsDirectory,
-            inDomain = NSUserDomainMask,
-            appropriateForURL = null,
-            create = false,
-            error = null)
-
-        return (downloadsDirectory?.path ?: getApplicationDataDirPath()) + "/Spotube"
-    }
+    actual fun getUserDownloadsDirPath(): String = getApplicationDataDirPath() + "/Downloads"
 
     actual fun getMusicCacheDirPath(): String {
         return getApplicationCacheDirPath() + "/music_cache"

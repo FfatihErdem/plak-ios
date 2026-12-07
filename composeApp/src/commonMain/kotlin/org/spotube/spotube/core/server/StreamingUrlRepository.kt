@@ -203,41 +203,30 @@ class StreamingUrlRepository(
 
         cacheAlternatives(trackId, sources, audioPlugin.pluginId)
 
-        val stream = runCatching {
-            audioPlugin.use {
-                sources.firstNotNullOfOrNull { src ->
-                    when (src) {
-                        is AudioSource.Streamed -> {
-                            matchedTracksRepository.saveTrackSource(track, src.toBasic(), audioPlugin.pluginId)
-                            src
-                        }
-
-                        is AudioSource.Basic -> {
-                            matchedTracksRepository.saveTrackSource(track, src, audioPlugin.pluginId)
-                            audioAPI.getStreamsOfAudioSource(src)
-                                .firstOrNull()
-                        }
-                    }
+        for (candidate in sources) {
+            val streams = try {
+                when (candidate) {
+                    is AudioSource.Streamed -> listOf(candidate)
+                    is AudioSource.Basic -> audioPlugin.use { audioAPI.getStreamsOfAudioSource(candidate) }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.w(e) { "Could not resolve candidate ${candidate.id} for $trackId" }
+                continue
             }
-        }.getOrElse { throwable ->
-            logger.w(throwable) { "Failed to resolve audio stream for track $trackId" }
-            return null
-        }
-
-        if (stream == null) {
-            logger.w { "No stream candidates found for track $trackId" }
-            return null
-        }
-
-        logger.d { "Resolved stream for track $trackId via track lookup" }
-        val resolvedStream = select(stream, "track lookup -> ${stream.id}")
-        if (resolvedStream != null) {
-            val info = resolvedStream.toStreamInfo()
-            if (useUrlCache) {
-                cacheStreamInfo(trackId, info, preferredFormat, preferredQuality, stream, resolvedStream, audioPlugin.pluginId)
+            for (stream in streams) {
+                val selected = select(stream, "track lookup -> ${stream.id}") ?: continue
+                val info = selected.toStreamInfo()
+                if (useUrlCache) {
+                    matchedTracksRepository.saveTrackSource(track, when (candidate) {
+                        is AudioSource.Basic -> candidate
+                        is AudioSource.Streamed -> candidate.toBasic()
+                    }, audioPlugin.pluginId)
+                    cacheStreamInfo(trackId, info, preferredFormat, preferredQuality, stream, selected, audioPlugin.pluginId)
+                }
+                return info
             }
-            return info
         }
         return null
     }

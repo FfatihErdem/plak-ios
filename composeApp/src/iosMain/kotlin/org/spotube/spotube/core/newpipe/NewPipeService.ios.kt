@@ -53,7 +53,7 @@ actual class NewPipeService {
                         durationMs = secondsToMs(item.duration),
                         thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty(),
                         id = Url(item.url).parameters["v"]
-                            ?: throw IllegalArgumentException("Invalid YouTube URL: ${item.url}")
+                            ?: return@mapNotNull null
                     )
                 } else {
                     null

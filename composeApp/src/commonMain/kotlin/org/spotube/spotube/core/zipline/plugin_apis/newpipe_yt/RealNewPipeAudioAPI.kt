@@ -43,7 +43,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
     private val isrcProvider = ISRCProviders()
 
     private fun normalize(value: String): String =
-        value.lowercase()
+        value.lowercase().replace("\u0307", "").replace('ı', 'i')
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
 
@@ -51,7 +51,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
     private fun coreTitle(title: String): String =
         normalize(title.replace(Regex("[(\\[].*?[)\\]]"), " "))
 
-    private fun transformVideo(track: MetadataTrack, video: VideoSearchResult): AudioSource.Basic {
+    private fun transformVideo(track: MetadataTrack, video: VideoSearchResult): AudioSource.Basic? {
         var confidence = 0f
 
         val videoTitle = normalize(video.title)
@@ -62,7 +62,8 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
 
         val videoTokens = videoTitle.split(' ').toSet()
         val isTitleMatch = title.isNotEmpty() &&
-            (title in videoTitle || title.split(' ').all { it in videoTokens })
+            title.split(' ').all { it in videoTokens }
+        if (!isTitleMatch) return null
         val isArtistInTitle = artistNames.any { it in videoTitle }
         val isAlbumInTitle = track.album?.title?.let { normalize(it) }
             ?.takeIf { it.isNotEmpty() }?.let { it in videoTitle } ?: false
@@ -70,7 +71,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
         // Unknown duration (0) must neither reward nor punish
         val durationDiff = if (video.durationMs > 0) kotlin.math.abs(video.durationMs - track.durationMs) else Long.MAX_VALUE
 
-        if (isTitleMatch) confidence += 0.3f
+        confidence += 0.3f
         if (isUploaderMatch) confidence += 0.3f
         if (durationDiff <= 10_000) confidence += 0.2f
         else if (durationDiff <= 30_000) confidence += 0.1f
@@ -193,8 +194,6 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
 
         val sources = linkedMapOf<String, AudioSource.Basic>()
         val searched = mutableSetOf<Pair<String, SearchKind>>()
-        // Results of the text searches in YouTube's relevance order, used if nothing scores well
-        val textSearchResults = linkedMapOf<String, AudioSource.Basic>()
         for ((stage, request) in plan) {
             if (sources.values.any { it.confidence >= confidentMatch }) break
             if (!searched.add(request)) continue
@@ -205,12 +204,11 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
                     logger.w(it) { "[Search] stage '$stage' failed for query '$query' ($kind)" }
                 }.getOrDefault(emptyList())
             logger.i { "[Search] stage '$stage' query='$query' kind=$kind -> ${raw.size} results: $raw" }
-            val scored = raw.map { transformVideo(track, it) }
+            val scored = raw.mapNotNull { transformVideo(track, it) }
             logger.i {
                 "[Search] stage '$stage' best confidence=${scored.maxOfOrNull { it.confidence }} " +
                     "(need >= $confidentMatch to stop)"
             }
-            if (stage != "isrc") scored.forEach { if (it.id !in textSearchResults) textSearchResults[it.id] = it }
             scored.forEach { s ->
                 val existing = sources[s.id]
                 if (existing == null || existing.confidence < s.confidence) sources[s.id] = s
@@ -226,19 +224,7 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
             }.joinToString("\n")
         }
 
-        if (matched.isNotEmpty()) return matched.take(5)
-
-        // Nothing scored well. Playing YouTube's best text-search guess beats failing playback,
-        // and ISRC results are skipped because an ISRC text search tends to return unrelated songs.
-        val fallback = textSearchResults.values.toList()
-            .sortedByDescending { it.confidence } // stable: ties keep YouTube's relevance order
-            .take(5)
-            .ifEmpty { ranked.take(5) }
-        logger.w {
-            "[Search] no confident match for '${track.title}'; falling back to best guesses: " +
-                fallback.joinToString { "${it.id} conf=${it.confidence} '${it.title}'" }
-        }
-        return fallback
+        return matched.take(5)
     }
 
     override suspend fun getStreamsOfAudioSource(source: AudioSource.Basic): List<AudioSource.Streamed> {

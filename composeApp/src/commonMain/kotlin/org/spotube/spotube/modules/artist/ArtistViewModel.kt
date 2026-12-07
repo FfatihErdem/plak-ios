@@ -287,7 +287,8 @@ class ArtistViewModel(
             type = RemoteCollectionType.ArtistTopTracks,
             id = artistId,
             title = artistName,
-            startTrack = track)
+            startTrack = track,
+            artistTracks = (_state.value as? ArtistScreenState.Loaded)?.topTracks)
     }
     fun addTracksToJam(tracks: List<MetadataTrack>) {
         remotePlaybackController.addTracksToJam(tracks)

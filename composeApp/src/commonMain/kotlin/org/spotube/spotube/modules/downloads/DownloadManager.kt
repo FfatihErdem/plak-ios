@@ -43,6 +43,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -403,26 +404,24 @@ class DownloadManager(
         downloadDir: Path) {
         val tempFile = tempDir / "${item.id}.tmp"
 
-        val response = httpClient.get(url)
-        val totalSize = response.contentLength() ?: 0L
-        logger.i {
-            "[Download ${item.id}] GET -> HTTP ${response.status.value} " +
-                "type=${response.headers[HttpHeaders.ContentType]} length=$totalSize"
-        }
-        if (!response.status.isSuccess()) {
-            logger.w { "[Download ${item.id}] GET got HTTP ${response.status}; failing download" }
-            throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
-        }
-        rejectVideo(item.id, response.headers[HttpHeaders.ContentType])
-        val channel = response.bodyAsChannel()
-
-        fileSystem.sink(tempFile).buffer().use { sink ->
-            val packet = channel.readRemaining()
-            val bytes = packet.readByteArray()
-            packet.close()
-            sink.write(bytes)
-
-            updateProgress(item.id, bytes.size.toLong(), totalSize)
+        httpClient.prepareGet(url).execute { response ->
+            if (!response.status.isSuccess()) {
+                throw DownloadException(getString(Res.string.downloads_error_http, response.status.value))
+            }
+            rejectVideo(item.id, response.headers[HttpHeaders.ContentType])
+            val totalSize = response.contentLength() ?: 0L
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(64 * 1024)
+            fileSystem.sink(tempFile).buffer().use { sink ->
+                while (true) {
+                    val count = channel.readAvailable(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    if (count > 0) {
+                        sink.write(buffer, 0, count)
+                        updateProgress(item.id, count.toLong(), totalSize)
+                    }
+                }
+            }
         }
 
         val finalPath = downloadDir / filename.toPath()
