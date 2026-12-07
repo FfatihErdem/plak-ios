@@ -307,7 +307,7 @@ class RemotePlaybackController(
                             if (startTrack != null) {
                                 collectionPlaybackHelper.playAlbumFromTrack(request.id, startTrack)
                             } else {
-                                collectionPlaybackHelper.playAlbum(request.id, request.shuffle)
+                                collectionPlaybackHelper.playAlbum(request.id, request.shuffle, request.displayedTracks, request.nextPage)
                             }
                         }
 

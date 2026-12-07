@@ -295,6 +295,7 @@ val sharedModules = module {
     // Local playback proxy server
     single {
         CollectionPlaybackHelper(
+            audioPlayer = get(),
             albumRepository = get(),
             playlistRepository = get(),
             savedTracksRepository = get(),

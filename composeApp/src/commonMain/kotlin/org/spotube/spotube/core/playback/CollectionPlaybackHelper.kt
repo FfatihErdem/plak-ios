@@ -21,6 +21,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueCollectionEntry
 import org.spotube.spotube.core.audioplayer.QueueEntry
@@ -32,6 +34,7 @@ import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
 import org.spotube.spotube.core.remote.RemoteCollectionType
 
 class CollectionPlaybackHelper(
+    private val audioPlayer: AudioPlayerInterface,
     private val albumRepository: AlbumRepository,
     private val playlistRepository: PlaylistRepository,
     private val savedTracksRepository: SavedTracksRepository,
@@ -41,9 +44,21 @@ class CollectionPlaybackHelper(
     private val playlistLoadLock = Mutex()
     private var activePlaylistLoad: Any? = null
 
-    suspend fun playAlbum(albumId: String, shuffle: Boolean = false) {
-        if (!shuffle && audioPlayerQueue.isAlbumPlaying(albumId)) return
-        val entries = fetchAllAlbumTracks(albumId).let { if (shuffle) it.shuffled() else it }
+    suspend fun playAlbum(
+        albumId: String,
+        shuffle: Boolean = false,
+        displayed: List<MetadataTrack>? = null,
+        nextPage: PaginationStrategy? = null
+    ) {
+        if (!shuffle && audioPlayerQueue.isAlbumPlaying(albumId)) {
+            when (audioPlayer.playerStateFlow.value) {
+                PlayerState.PLAYING -> { audioPlayer.pause(); return }
+                PlayerState.PAUSED -> { audioPlayer.play(); return }
+                else -> Unit
+            }
+        }
+        val tracks = fetchAllAlbumTracks(albumId, displayed, nextPage, explicitPlay = true)
+        val entries = if (shuffle) tracks.shuffled() else tracks
         if (entries.isNotEmpty()) {
             audioPlayerQueue.load(
                 entries = entries,
@@ -247,14 +262,24 @@ class CollectionPlaybackHelper(
             collectionEntry = QueueCollectionEntry.SavedTracks)
     }
 
-    private suspend fun fetchAllAlbumTracks(albumId: String): List<QueueEntry> {
-        val allTracks = mutableListOf<MetadataTrack>()
-        var pagination = albumRepository.getAlbumTracks(albumId)
-        pagination?.items?.let { allTracks.addAll(it) }
-
-        while (pagination?.nextPagination != null) {
-            pagination = albumRepository.getAlbumTracks(albumId, pagination.nextPagination)
-            pagination?.items?.let { allTracks.addAll(it) }
+    private suspend fun fetchAllAlbumTracks(
+        albumId: String,
+        displayed: List<MetadataTrack>? = null,
+        nextPage: PaginationStrategy? = null,
+        explicitPlay: Boolean = false
+    ): List<QueueEntry> {
+        val allTracks = displayed.orEmpty().toMutableList()
+        var cursor = nextPage
+        if (allTracks.isEmpty()) {
+            val first = albumRepository.getAlbumTracks(albumId)
+            first?.items?.let(allTracks::addAll)
+            cursor = first?.nextPagination
+        }
+        val visited = mutableSetOf<PaginationStrategy>()
+        while (cursor != null && visited.add(cursor)) {
+            val page = albumRepository.getAlbumTracks(albumId, cursor) ?: break
+            allTracks.addAll(page.items)
+            cursor = page.nextPagination
         }
 
         val blacklistedTrackIds = blacklistRepository.getTracksSnapshot().map { it.id }.toSet()
@@ -263,7 +288,8 @@ class CollectionPlaybackHelper(
         val filteredTracks = allTracks.filter { track ->
             !isTrackBlacklisted(track, blacklistedTrackIds, blacklistedArtistIds)
         }
-        return filteredTracks.map { track ->
+        val playable = if (explicitPlay && filteredTracks.isEmpty()) allTracks else filteredTracks
+        return playable.map { track ->
             QueueEntry.StreamingTrack(track = track, url = "")
         }
     }

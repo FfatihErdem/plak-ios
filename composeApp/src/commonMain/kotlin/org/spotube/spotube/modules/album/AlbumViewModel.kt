@@ -238,14 +238,15 @@ class AlbumViewModel(
         }
     }
 
-    fun playAlbum() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title)
-    }
+    fun playAlbum() = requestAlbumPlay(shuffle = false)
 
-    fun shufflePlayAlbum() {
-        val title = (_state.value as? AlbumScreenState.Data)?.album?.title ?: "Album"
-        remotePlaybackController.requestCollectionPlay(RemoteCollectionType.Album, albumId, title, shuffle = true)
+    fun shufflePlayAlbum() = requestAlbumPlay(shuffle = true)
+
+    private fun requestAlbumPlay(shuffle: Boolean) {
+        val page = _state.value as? AlbumScreenState.Data
+        remotePlaybackController.requestCollectionPlay(
+            RemoteCollectionType.Album, albumId, page?.album?.title ?: "Album",
+            shuffle = shuffle, displayedTracks = page?.tracks, nextPage = page?.nextPagination)
     }
 
     fun addAlbumToQueue() {

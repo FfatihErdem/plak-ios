@@ -419,6 +419,7 @@ internal fun CompactPlayerOverlay(
         rememberBottomSheetState(
             initialDetent = partialDetent,
             detents = listOf(partialDetent, SheetDetent.FullyExpanded),
+            positionalThreshold = { 16.dp },
             // A spring carries the fling velocity into the settle, so releasing mid-drag
             // glides to the nearest detent instead of stalling and then easing like a tween.
             animationSpec = spring(
@@ -478,6 +479,7 @@ internal fun CompactPlayerOverlay(
                         floatingPlayer(
                             Modifier
                                 .zeroSizeUnless(floatingPlayerVisible)
+                                .clickable { scope.launch { sheetState.animateTo(SheetDetent.FullyExpanded) } }
                                 .graphicsLayer {
                                     alpha = viewModel.floatingPlayerAlpha(progress)
                                 })
