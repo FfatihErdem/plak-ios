@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ComposeApp
 
+@available(iOS 16.0, *)
 @MainActor
 final class SpotifyLibrary: ObservableObject {
     @Published private(set) var lists: [PhonePlaylist] = []
@@ -179,6 +180,7 @@ final class SpotifyLibrary: ObservableObject {
     }
 }
 
+@available(iOS 16.0, *)
 struct SpotifyLibraryView: View {
     @StateObject private var library = SpotifyLibrary()
     @State private var link = ""
