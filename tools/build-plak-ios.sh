@@ -10,19 +10,7 @@ esac
 swiftc iosApp/iosApp/SpotifyPlaylist.swift iosApp/iosApp/OfflineAudio.swift tools/PlaylistImportCheck.swift -o "${TMPDIR:-/tmp}/plak-import-check"
 "${TMPDIR:-/tmp}/plak-import-check"
 build="$root/build/plak-ios"
-dependency="$build/ComposeNativeWebview"
-rev=b11ac748de1219f9432338c067a2c5dafef3072a
 mkdir -p "$build"
-
-if [[ ! -d "$dependency/.git" ]]; then
-  git clone --filter=blob:none --no-checkout https://github.com/KRTirtho/ComposeNativeWebview.git "$dependency"
-fi
-git -C "$dependency" checkout --detach "$rev"
-(
-  cd "$dependency"
-  bash gradlew :webview-compose:publishKotlinMultiplatformPublicationToMavenLocal \
-    :webview-compose:publishIosArm64PublicationToMavenLocal
-)
 
 chmod +x gradlew
 pod install --project-directory=iosApp
@@ -34,6 +22,7 @@ product="$build/derived/Build/Products/$configuration-iphoneos/Spotube.app"
 plist="$product/Info.plist"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$plist")" = "Plak"
 test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" = "app.plak.personal"
+test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "6.2.0"
 executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")
 lipo "$product/$executable" -verify_arch arm64
 stage=$(mktemp -d "$build/package.XXXXXXXX")

@@ -1,6 +1,6 @@
 # Plak
 
-Plak, iPhone için Spotube 6.1.0 tabanlı kişisel bir müzik oynatıcısıdır. Katalog eklentisi seçilmemişse ana ekran şarkı aramasını açar. Arama ve ses akışını çözümleme telefonda çalışır. İlk kurulum hedefi iOS 18.2 veya üzeridir.
+Plak, iPhone için Spotube 6.2.0 tabanlı kişisel bir müzik oynatıcısıdır. Katalog eklentisi seçilmemişse ana ekran şarkı aramasını açar. Arama ve ses akışını çözümleme telefonda çalışır. İlk kurulum hedefi iOS 18.2 veya üzeridir.
 
 Manuel **Plak iPhone** iş akışı standart macOS makinesinde kişisel imzalamaya hazır bir IPA derler. Kaynak proje ve lisans bilgileri aşağıdadır.
 

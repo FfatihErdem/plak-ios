@@ -110,6 +110,7 @@ import org.spotube.millennium.theme.MillenniumTheme
 import org.spotube.spotube.core.ui.theming.appBackground
 
 val LocalAppShellBottomInset = staticCompositionLocalOf { 0.dp }
+val LocalAppSnackbarHostState = staticCompositionLocalOf<MillenniumSnackbarHostState?> { null }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -221,7 +222,10 @@ fun AppShell(
         val bottomOverlayInset =
             viewModel.bottomOverlayInset(useSidebar, navigationBarInset, chromeUiState)
 
-        CompositionLocalProvider(LocalAppShellBottomInset provides bottomOverlayInset) {
+        CompositionLocalProvider(
+            LocalAppShellBottomInset provides bottomOverlayInset,
+            LocalAppSnackbarHostState provides snackbarHostState
+        ) {
             if (useSidebar) {
                 val hazeState = rememberHazeState()
                 val bgHazeState = rememberHazeState()
@@ -445,7 +449,13 @@ internal fun CompactPlayerOverlay(
     val expandedPlayerVisible by remember(sheetState) {
         derivedStateOf { viewModel.compactSheetUiState(progress).showExpandedPlayer }
     }
-    val floatingPlayerVisible by remember(sheetState) {
+    val floatingPlayerVisible by remember(sheetState, chromeUiState.hideFloatingPlayer) {
+        derivedStateOf {
+            !chromeUiState.hideFloatingPlayer &&
+                viewModel.compactSheetUiState(progress).floatingPlayerAlpha > 0.01f
+        }
+    }
+    val bottomBarVisible by remember(sheetState) {
         derivedStateOf { viewModel.compactSheetUiState(progress).floatingPlayerAlpha > 0.01f }
     }
     // Once shown, keep the expanded player composed: composing it (view models, lyrics, cover
@@ -458,7 +468,9 @@ internal fun CompactPlayerOverlay(
 
         UnstyledBottomSheet(
             state = sheetState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .zeroSizeUnless(!chromeUiState.hideFloatingPlayer || expandedPlayerVisible)
         ) {
             Sheet(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -479,10 +491,15 @@ internal fun CompactPlayerOverlay(
                         floatingPlayer(
                             Modifier
                                 .zeroSizeUnless(floatingPlayerVisible)
-                                .clickable { scope.launch { sheetState.animateTo(SheetDetent.FullyExpanded) } }
                                 .graphicsLayer {
                                     alpha = viewModel.floatingPlayerAlpha(progress)
-                                })
+                                }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = floatingPlayerVisible,
+                                    onClick = { scope.launch { sheetState.animateTo(SheetDetent.FullyExpanded) } }
+                                ))
                     }
                 }
             }
@@ -492,7 +509,7 @@ internal fun CompactPlayerOverlay(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .zeroSizeUnless(floatingPlayerVisible)
+                .zeroSizeUnless(bottomBarVisible)
                 .onSizeChanged { size ->
                     viewModel.onBottomBarMeasured(with(density) { size.height.toDp() })
                 }
