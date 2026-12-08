@@ -15,10 +15,36 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 
 package org.spotube.spotube.core.audioplayer
 
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.useContents
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.spotube.spotube.core.network.HttpClientFactory
+import platform.Foundation.NSData
+import platform.Foundation.create
+import platform.MediaPlayer.MPMediaItemArtwork
+import platform.MediaPlayer.MPMediaItemPropertyArtwork
+import platform.UIKit.UIImage
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
+import platform.CoreGraphics.CGRectMake
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
@@ -40,7 +66,11 @@ import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusCommandFailed
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 
-internal class IosMediaSession {
+internal class IosMediaSession(private val clients: HttpClientFactory) {
+    private val displayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var artworkItem: MediaItem? = null
+    private var artworkJob: Job? = null
+    private var artwork: MPMediaItemArtwork? = null
     private val audioSession = AVAudioSession.sharedInstance()
     private val nowPlayingInfoCenter = MPNowPlayingInfoCenter.defaultCenter()
     private val remoteCommandCenter = MPRemoteCommandCenter.sharedCommandCenter()
@@ -94,12 +124,65 @@ internal class IosMediaSession {
         durationSeconds: Double,
         isPlaying: Boolean
     ) {
+        displayScope.launch {
+            if (artworkItem !== item) {
+                artworkJob?.cancel()
+                artworkItem = item
+                artwork = null
+                if (item != null) artworkJob = launch {
+                    val loaded = try {
+                        withContext(Dispatchers.Default) { loadArtwork(item) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (loaded != null && artworkItem === item) {
+                        artwork = loaded
+                        nowPlayingInfoCenter.nowPlayingInfo?.let { current ->
+                            nowPlayingInfoCenter.nowPlayingInfo = current + (MPMediaItemPropertyArtwork to loaded)
+                        }
+                    }
+                }
+            }
+            publish(item, positionSeconds, durationSeconds, isPlaying)
+        }
+    }
+
+    private suspend fun loadArtwork(item: MediaItem): MPMediaItemArtwork? {
+        val bytes = item.coverBytes?.takeIf { it.isNotEmpty() } ?: run {
+            if (!item.coverURL.startsWith("https://", ignoreCase = true)) return null
+            val limit = 8L * 1024 * 1024
+            clients.default.prepareGet(item.coverURL).execute { response ->
+                if (!response.status.isSuccess()) return@execute null
+                response.bodyAsChannel().readRemaining(limit + 1).readByteArray()
+                    .takeIf { it.isNotEmpty() && it.size <= limit }
+            } ?: return null
+        }
+        val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+        val image = UIImage(data = data) ?: return null
+        return MPMediaItemArtwork(boundsSize = image.size, requestHandler = { requested ->
+            val (width, height) = requested.useContents { width to height }
+            if (width < 1 || height < 1) image else {
+                UIGraphicsBeginImageContextWithOptions(requested, false, 1.0)
+                try {
+                    image.drawInRect(CGRectMake(0.0, 0.0, width, height))
+                    UIGraphicsGetImageFromCurrentImageContext() ?: image
+                } finally {
+                    UIGraphicsEndImageContext()
+                }
+            }
+        })
+    }
+
+    private fun publish(item: MediaItem?, positionSeconds: Double, durationSeconds: Double, isPlaying: Boolean) {
         if (item == null) {
             nowPlayingInfoCenter.nowPlayingInfo = null
             return
         }
 
         val info = buildMap<Any?, Any?> {
+            artwork?.let { put(MPMediaItemPropertyArtwork, it) }
             put(MPMediaItemPropertyTitle, item.title)
             put(MPMediaItemPropertyArtist, item.artist)
             item.album.takeIf { it.isNotBlank() }?.let {
@@ -117,6 +200,7 @@ internal class IosMediaSession {
     }
 
     fun clear() {
+        displayScope.cancel()
         nowPlayingInfoCenter.nowPlayingInfo = null
         notificationTokens.forEach { notificationCenter.removeObserver(it) }
         notificationTokens.clear()

@@ -76,7 +76,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private val positionClock = EngineClock()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Mutex()
-    private val mediaSession = IosMediaSession()
+    private val mediaSession = IosMediaSession(getKoin().get())
     private val settings: SettingsRepository by inject()
 
     private var disposed = false

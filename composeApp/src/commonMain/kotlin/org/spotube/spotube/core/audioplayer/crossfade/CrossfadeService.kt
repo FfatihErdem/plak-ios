@@ -17,6 +17,8 @@
 
 package org.spotube.spotube.core.audioplayer.crossfade
 
+import org.spotube.spotube.PlatformType
+import org.spotube.spotube.getPlatform
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +75,7 @@ class CrossfadeService(
     jamActive: Flow<Boolean>?,
     private val hints: TransitionHints? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
+    private val preserveIntro = getPlatform().type == PlatformType.IOS
     private val log = Logger.withTag("CrossfadeService")
     private val support: CrossfadeSupport? = audioPlayer.crossfadeSupport
 
@@ -156,7 +159,7 @@ class CrossfadeService(
         return planTransition(
             duration, fade,
             current = hints.analysis(current.url),
-            next = next?.let { hints.analysis(it.url) },
+            next = if (preserveIntro) null else next?.let { hints.analysis(it.url) },
             sameAlbum = next != null && hints.sameAlbum(current.url, next.url))
     }
 
@@ -419,7 +422,8 @@ class CrossfadeService(
                 delay(IDLE_POLL)
                 continue
             }
-            val plan = planSilenceSkip(duration, hints.analysis(current.url), hints.analysis(next.url), hints.sameAlbum(current.url, next.url))
+            val plan = planSilenceSkip(duration, hints.analysis(current.url),
+                if (preserveIntro) null else hints.analysis(next.url), hints.sameAlbum(current.url, next.url))
             if (plan == null) {
                 delay(IDLE_POLL)
                 continue
