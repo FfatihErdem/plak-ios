@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import org.spotube.spotube.core.cache.localToday
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getString
@@ -83,18 +85,28 @@ class HomeScreenViewModel(
     private val state = MutableStateFlow<HomeScreenState>(HomeScreenState.Loading)
     val uiState = state.asStateFlow()
 
+    private var generation = 0L
+    private val visibleDay = MutableStateFlow(localToday())
+
+    fun checkLocalDay() {
+        visibleDay.value = localToday()
+    }
+
     init {
         viewModelScope.launch {
             pluginManager.selectedMetadataPlugin
                 .filterNotNull()
                 .flatMapLatest { it.loggedInFlow }
-                .distinctUntilChanged().collect {
+                .distinctUntilChanged()
+                .combine(visibleDay) { login, day -> login to day }
+                .collect {
                     loadInitialData()
                 }
         }
     }
 
     private suspend fun loadInitialData() = runCatching {
+        ++generation
         state.value = HomeScreenState.Loading
         val featuredItems = repository.featuredItems() ?: emptyList()
         val genres = repository.genres() ?: emptyList()
@@ -126,7 +138,9 @@ class HomeScreenViewModel(
             }
             if (currentState.browseSections[genreId] == null) {
                 viewModelScope.launch {
+                    val requestGeneration = generation
                     val result = repository.list(genreId)
+                    if (requestGeneration != generation) return@launch
                     val current = state.value
                     if (current is HomeScreenState.Data) {
                         state.value = HomeScreenState.Data.Loaded(
@@ -147,7 +161,9 @@ class HomeScreenViewModel(
             val genreId = currentState.selectedGenreId ?: return@runCatching
             val pagination = currentState.paginationStrategies[genreId] ?: return@runCatching
             state.value = currentState.toLoadingMore()
+            val requestGeneration = generation
             val result = repository.list(genreId, pagination)
+            if (generation != requestGeneration) return@runCatching
             val existingSections = currentState.browseSections[genreId] ?: emptyList()
             state.value = HomeScreenState.Data.Loaded(
                 featuredItems = currentState.featuredItems,

@@ -23,7 +23,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlayl
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.plugin.PluginManager
-import io.github.reactivecircus.cache4k.Cache
+import org.spotube.spotube.core.cache.DailyCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,8 +43,8 @@ class PlaylistRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val playlistInfoCache = Cache.Builder<String, Pair<MetadataPlaylist, Boolean>>().build()
-    private val playlistTracksCache = Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>().build()
+    private val playlistInfoCache = DailyCache<String, Pair<MetadataPlaylist, Boolean>>()
+    private val playlistTracksCache = DailyCache<Pair<String, PaginationStrategy>, PaginationResult<MetadataTrack>>()
 
     init {
         scope.launch {

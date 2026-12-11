@@ -23,7 +23,7 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.browse.MetadataBrowseS
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationResult
 import org.spotube.plugin_interfaces.plugin_apis.metadata.common.PaginationStrategy
 import org.spotube.spotube.modules.plugin.PluginManager
-import io.github.reactivecircus.cache4k.Cache
+import org.spotube.spotube.core.cache.DailyCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,14 +44,12 @@ class HomeScreenRepository(
     val plugin
         get() = pluginManager.selectedMetadataPlugin.value
 
-    private val featuredItemCache = Cache.Builder<String, List<MetadataBrowseItem>>().build()
-    private val genresCache = Cache.Builder<String, List<MetadataBrowseGenre>>().build()
+    private val featuredItemCache = DailyCache<String, List<MetadataBrowseItem>>()
+    private val genresCache = DailyCache<String, List<MetadataBrowseGenre>>()
     private val browseItemCache =
-        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseSection>>()
-            .build()
+        DailyCache<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseSection>>()
     private val sublistItemCache =
-        Cache.Builder<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseItem>>()
-            .build()
+        DailyCache<Pair<String, PaginationStrategy>, PaginationResult<MetadataBrowseItem>>()
 
     init {
         scope.launch {
