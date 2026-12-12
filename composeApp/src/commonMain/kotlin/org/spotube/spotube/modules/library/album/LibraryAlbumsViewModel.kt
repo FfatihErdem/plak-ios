@@ -30,6 +30,9 @@ import org.spotube.spotube.modules.library.local.LocalMediaAlbum
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,6 +45,8 @@ import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getString
 import spotube.composeapp.generated.resources.Res
 import spotube.composeapp.generated.resources.common_unknown_error
+import spotube.composeapp.generated.resources.library_playlist_removed
+import spotube.composeapp.generated.resources.library_playlist_remove_failed
 
 /** One row of the merged Albums tab: a plugin (online) album or a synthetic local one. */
 sealed interface LibraryAlbumEntry {
@@ -143,6 +148,34 @@ class LibraryAlbumsViewModel(
     private val logger by injectLogger<LibraryAlbumsViewModel>()
 
     private val _state = MutableStateFlow<LibraryAlbumsState>(LibraryAlbumsState.Loading)
+    private val pendingRemoval = MutableStateFlow<LibraryAlbumEntry.Online?>(null)
+    val removal = pendingRemoval.asStateFlow()
+    private val messages = Channel<String>(Channel.BUFFERED)
+    val toastMessages = messages.receiveAsFlow()
+    private var removing = false
+
+    fun requestRemoval(album: LibraryAlbumEntry.Online?) {
+        if (!removing) pendingRemoval.value = album
+    }
+
+    fun confirmRemoval() {
+        val album = pendingRemoval.value ?: return
+        pendingRemoval.value = null
+        removing = true
+        viewModelScope.launch {
+            try {
+                repository.removeSavedAlbums(listOf(album.id))
+                messages.trySend(getString(Res.string.library_playlist_removed, album.title))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to remove saved album" }
+                messages.trySend(getString(Res.string.library_playlist_remove_failed, album.title))
+            } finally {
+                removing = false
+            }
+        }
+    }
 
     /** False while no metadata plugin is selected or the selected one is logged out. */
     private val onlineAvailable = MutableStateFlow(false)
@@ -177,7 +210,7 @@ class LibraryAlbumsViewModel(
                 repository.pluginManager.selectedMetadataPlugin
                     .flatMapLatest { plugin -> plugin?.loggedInFlow ?: flowOf(false) }
                     .distinctUntilChanged(),
-                repository.savedAlbumIdsFlow
+                repository.albumChangesFlow
             ) { _, _ -> }.collect {
                 // The plugin flow also emits `false` while logged out or with no plugin selected,
                 // so the online list loads (as empty) even without an account; the screen shows the
@@ -204,8 +237,10 @@ class LibraryAlbumsViewModel(
     suspend fun loadMoreData() = runCatching {
         val currentState = _state.value
         if (currentState is LibraryAlbumsState.Data.Loaded && currentState.nextPagination != null) {
-            _state.value = currentState.toLoadingMore()
+            val loading = currentState.toLoadingMore()
+            _state.value = loading
             val result = repository.savedAlbums(currentState.nextPagination)
+            if (_state.value !== loading) return@runCatching
             _state.value = LibraryAlbumsState.Data.Loaded(
                 query = currentState.query,
                 onlineItems = currentState.onlineItems + (result?.items ?: emptyList()),

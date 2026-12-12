@@ -67,6 +67,7 @@ import org.spotube.spotube.core.ui.misc.TextWithShimmer
 import org.spotube.spotube.core.ui.misc.shimmerApply
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxAddSquare
+import org.spotube.spotube.resources.iconsax.Iconsax3DotsMore
 import org.spotube.spotube.resources.iconsax.IconsaxPause
 import org.spotube.spotube.resources.iconsax.IconsaxPlay
 import org.jetbrains.compose.resources.stringResource
@@ -90,7 +91,8 @@ fun PlayableCard(
     addToQueueLoading: Boolean = false,
     /** Raw artwork (e.g. embedded cover bytes) that wins over [imageURL] when not null. */
     imageModel: Any? = null,
-    extraMenuItems: List<AdaptiveMenuItem> = emptyList()
+    extraMenuItems: List<AdaptiveMenuItem> = emptyList(),
+    showMenuButton: Boolean = false
 ) {
     val artworkModel = imageModel ?: imageURL
     var menuOpen by remember { mutableStateOf(false) }
@@ -158,7 +160,7 @@ fun PlayableCard(
                 onClick,
                 onPlay,
                 onAddToQueue,
-                Modifier,
+                if (showMenuButton) Modifier.padding(end = 48.dp) else Modifier,
                 sharedElementKey,
                 playLoading = playLoading,
                 addToQueueLoading = addToQueueLoading,
@@ -166,6 +168,9 @@ fun PlayableCard(
                 onLongClick = onLongClickAction,
                 onRightClick = onRightClickAction
             )
+            if (showMenuButton) {
+                CardMenuButton(Modifier.align(Alignment.CenterEnd)) { menuOpen = true }
+            }
             if (hasContextMenu) {
                 AdaptiveDropdownBottomSheet(
                     expanded = menuOpen,
@@ -298,6 +303,9 @@ fun PlayableCard(
         }
 
     }
+    if (showMenuButton) {
+        CardMenuButton(Modifier.align(Alignment.TopEnd).padding(6.dp)) { menuOpen = true }
+    }
     if (hasContextMenu) {
         AdaptiveDropdownBottomSheet(
             expanded = menuOpen,
@@ -313,6 +321,17 @@ fun PlayableCard(
             trigger = { Spacer(Modifier.size(1.dp)) }
         )
     }
+    }
+}
+
+@Composable
+private fun CardMenuButton(modifier: Modifier, onClick: () -> Unit) {
+    MillenniumIconButton(
+        onClick = onClick,
+        modifier = modifier.size(44.dp),
+        style = MillenniumIconButtonStyle.Secondary
+    ) {
+        AppIcon(Iconsax.Iconsax3DotsMore, stringResource(Res.string.player_more_options_content_description))
     }
 }
 

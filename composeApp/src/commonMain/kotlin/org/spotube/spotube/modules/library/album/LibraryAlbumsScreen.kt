@@ -9,6 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
+import org.spotube.spotube.modules.shell.LocalAppSnackbarHostState
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +42,26 @@ fun LibraryAlbumsScreen(
     viewModel: LibraryAlbumsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val removal by viewModel.removal.collectAsStateWithLifecycle()
+    val snackbar = LocalAppSnackbarHostState.current
+    LaunchedEffect(viewModel, snackbar) {
+        viewModel.toastMessages.collect { snackbar?.showSnackbar(it) }
+    }
+    removal?.let { album ->
+        MillenniumAlertDialog(
+            visible = true,
+            onDismissRequest = { viewModel.requestRemoval(null) },
+            title = { Text(stringResource(Res.string.library_playlist_remove)) },
+            description = { Text(stringResource(Res.string.library_playlist_remove_message, album.title)) }
+        ) {
+            MillenniumButton(onClick = { viewModel.requestRemoval(null) }, style = MillenniumButtonStyle.Secondary) {
+                Text(stringResource(Res.string.common_cancel))
+            }
+            MillenniumButton(onClick = viewModel::confirmRemoval, style = MillenniumButtonStyle.Danger) {
+                Text(stringResource(Res.string.library_playlist_remove))
+            }
+        }
+    }
     when (val current = state) {
         is LibraryAlbumsState.Error -> Box(
             modifier.fillMaxSize(),
@@ -75,6 +103,11 @@ fun LibraryAlbumsScreen(
                             is LibraryAlbumEntry.Online -> AlbumCard(
                                 item.album,
                                 Modifier.fillMaxWidth(),
+                                removalAction = AdaptiveMenuItem(
+                                    icon = Iconsax.IconsaxTrash,
+                                    label = stringResource(Res.string.library_playlist_remove),
+                                    onClick = { viewModel.requestRemoval(item) }
+                                ),
                                 listMode = list
                             )
 

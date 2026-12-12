@@ -61,6 +61,8 @@ class LibraryRepository(
 
     private val savedAlbumIds = MutableStateFlow<Set<String>>(emptySet())
     val savedAlbumIdsFlow: StateFlow<Set<String>> = savedAlbumIds.asStateFlow()
+    private val albumChanges = MutableStateFlow(0L)
+    val albumChangesFlow = albumChanges.asStateFlow()
 
     private val savedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedArtistIdsFlow: StateFlow<Set<String>> = savedArtistIds.asStateFlow()
@@ -89,6 +91,7 @@ class LibraryRepository(
         savedPlaylistIds.value = emptySet()
         playlistChanges.update { it + 1 }
         savedAlbumIds.value = emptySet()
+        albumChanges.update { it + 1 }
         savedArtistIds.value = emptySet()
     }
 
@@ -223,19 +226,21 @@ class LibraryRepository(
                 }
             }
             albumCache.invalidateAll()
-            savedAlbumIds.value += ids.toSet()
+            savedAlbumIds.update { it + ids.toSet() }
+            albumChanges.update { it + 1 }
         }
     }
 
     suspend fun removeSavedAlbums(ids: List<String>) {
-        authPlugin?.let { plugin ->
+        checkNotNull(authPlugin).let { plugin ->
             pluginManager.withScope {
                 plugin.use {
                     metadataAlbumAPI.removeSavedAlbums(ids)
                 }
             }
             albumCache.invalidateAll()
-            savedAlbumIds.value -= ids.toSet()
+            savedAlbumIds.update { it - ids.toSet() }
+            albumChanges.update { it + 1 }
         }
     }
 

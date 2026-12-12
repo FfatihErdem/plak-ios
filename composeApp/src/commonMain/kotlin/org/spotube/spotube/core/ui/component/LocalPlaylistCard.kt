@@ -108,6 +108,7 @@ fun LocalPlaylistCard(
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",
         listMode = listMode,
-        extraMenuItems = listOfNotNull(removalAction)
+        extraMenuItems = listOfNotNull(removalAction),
+        showMenuButton = removalAction != null
     )
 }

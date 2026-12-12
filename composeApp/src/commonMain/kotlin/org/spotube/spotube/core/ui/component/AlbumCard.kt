@@ -50,7 +50,8 @@ fun AlbumCard(
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    removalAction: AdaptiveMenuItem? = null
 ) {
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
     val busyCollections by remotePlaybackController.busyCollections.collectAsStateWithLifecycle()
@@ -64,6 +65,7 @@ fun AlbumCard(
                 )
             )
         }
+        if (removalAction != null) add(removalAction)
     }
 
     PlayableCard(
@@ -95,6 +97,7 @@ fun AlbumCard(
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.Play) in busyCollections,
         addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Album, album.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
-        extraMenuItems = extraMenuItems
+        extraMenuItems = extraMenuItems,
+        showMenuButton = removalAction != null
     )
 }

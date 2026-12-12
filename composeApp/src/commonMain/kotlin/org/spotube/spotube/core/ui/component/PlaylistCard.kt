@@ -96,6 +96,7 @@ fun PlaylistCard(
         listMode = listMode,
         playLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.Play) in busyCollections,
         addToQueueLoading = CollectionPlaybackKey(RemoteCollectionType.Playlist, playlist.id, PlaybackDestinationAction.AddToQueue) in busyCollections,
-        extraMenuItems = extraMenuItems
+        extraMenuItems = extraMenuItems,
+        showMenuButton = removalAction != null
     )
 }
