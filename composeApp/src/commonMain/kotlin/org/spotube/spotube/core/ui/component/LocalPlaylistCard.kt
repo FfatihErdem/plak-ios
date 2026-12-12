@@ -50,7 +50,8 @@ fun LocalPlaylistCard(
     artworkOverride: ByteArray? = null,
     audioPlayerQueue: AudioPlayerQueue = koinInject(),
     navigationCommands: NavigationCommands = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    removalAction: AdaptiveMenuItem? = null
 ) {
     val scope = rememberCoroutineScope()
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
@@ -106,6 +107,7 @@ fun LocalPlaylistCard(
         },
         modifier = modifier,
         sharedElementKey = "local_playlist_art_${playlist.id}",
-        listMode = listMode
+        listMode = listMode,
+        extraMenuItems = listOfNotNull(removalAction)
     )
 }

@@ -16,6 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
+import org.spotube.millennium.composables.MillenniumAlertDialog
+import org.spotube.millennium.composables.MillenniumButton
+import org.spotube.millennium.composables.MillenniumButtonStyle
+import org.spotube.spotube.core.ui.component.AdaptiveMenuItem
+import org.spotube.spotube.resources.iconsax.Iconsax
+import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import io.github.vinceglb.filekit.dialogs.FileKitMode
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
@@ -48,6 +54,28 @@ fun LibraryPlaylistsScreen(
     libraryState: LibraryState = koinInject()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val removal by viewModel.removal.collectAsStateWithLifecycle()
+    removal?.let { entry ->
+        val local = entry is LibraryPlaylistEntry.Local
+        MillenniumAlertDialog(
+            visible = true,
+            onDismissRequest = { viewModel.requestRemoval(null) },
+            title = { Text(stringResource(if (local) Res.string.local_playlist_delete_title else Res.string.library_playlist_remove)) },
+            description = {
+                Text(stringResource(
+                    if (local) Res.string.local_playlist_delete_message else Res.string.library_playlist_remove_message,
+                    entry.title
+                ))
+            }
+        ) {
+            MillenniumButton(onClick = { viewModel.requestRemoval(null) }, style = MillenniumButtonStyle.Secondary) {
+                Text(stringResource(Res.string.common_cancel))
+            }
+            MillenniumButton(onClick = viewModel::confirmRemoval, style = MillenniumButtonStyle.Danger) {
+                Text(stringResource(if (local) Res.string.local_playlist_delete else Res.string.library_playlist_remove))
+            }
+        }
+    }
     val playlistFormState by viewModel.playlistFormState.collectAsStateWithLifecycle()
     val importDialogState by viewModel.importDialogState.collectAsStateWithLifecycle()
     val bulkImportDialogState by viewModel.bulkImportDialogState.collectAsStateWithLifecycle()
@@ -121,16 +149,26 @@ fun LibraryPlaylistsScreen(
                                 )
                             },
                             itemContent = { item, list ->
+                                val removalAction = AdaptiveMenuItem(
+                                    icon = Iconsax.IconsaxTrash,
+                                    label = stringResource(
+                                        if (item is LibraryPlaylistEntry.Local) Res.string.local_playlist_delete
+                                        else Res.string.library_playlist_remove
+                                    ),
+                                    onClick = { viewModel.requestRemoval(item) }
+                                )
                                 when (item) {
                                     is LibraryPlaylistEntry.Online -> PlaylistCard(
                                         item.playlist,
                                         Modifier.fillMaxWidth(),
+                                        removalAction = removalAction,
                                         listMode = list
                                     )
 
                                     is LibraryPlaylistEntry.Local -> LocalPlaylistCard(
                                         item.playlist,
                                         Modifier.fillMaxWidth(),
+                                        removalAction = removalAction,
                                         listMode = list
                                     )
                                 }

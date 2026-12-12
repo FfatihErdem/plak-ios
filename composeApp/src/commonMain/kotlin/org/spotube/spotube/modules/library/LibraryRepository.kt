@@ -56,6 +56,8 @@ class LibraryRepository(
 
     private val savedPlaylistIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPlaylistIdsFlow: StateFlow<Set<String>> = savedPlaylistIds.asStateFlow()
+    private val playlistChanges = MutableStateFlow(0L)
+    val playlistChangesFlow = playlistChanges.asStateFlow()
 
     private val savedAlbumIds = MutableStateFlow<Set<String>>(emptySet())
     val savedAlbumIdsFlow: StateFlow<Set<String>> = savedAlbumIds.asStateFlow()
@@ -85,6 +87,7 @@ class LibraryRepository(
         albumCache.invalidateAll()
         artistCache.invalidateAll()
         savedPlaylistIds.value = emptySet()
+        playlistChanges.update { it + 1 }
         savedAlbumIds.value = emptySet()
         savedArtistIds.value = emptySet()
     }
@@ -97,7 +100,7 @@ class LibraryRepository(
                 pluginManager.withScope {
                     plugin.use {
                         val result = metadataPlaylistAPI.savedPlaylists(paginationStrategy)
-                        savedPlaylistIds.value += result.items.map { it.id }.toSet()
+                        savedPlaylistIds.update { known -> known + result.items.map { it.id } }
                         result
                     }
                 }
@@ -150,7 +153,7 @@ class LibraryRepository(
             val savedIds = unknownIds.filterIndexed { index, id ->
                 savedStates.getOrNull(index) == true
             }.toSet()
-            savedPlaylistIds.value += savedIds
+            savedPlaylistIds.update { it + savedIds }
             savedStates
         } ?: unknownIds.map { false }
 
@@ -168,19 +171,21 @@ class LibraryRepository(
                 }
             }
             playlistCache.invalidateAll()
-            savedPlaylistIds.value += ids.toSet()
+            savedPlaylistIds.update { it + ids.toSet() }
+            playlistChanges.update { it + 1 }
         }
     }
 
     suspend fun removeSavedPlaylists(ids: List<String>) {
-        authPlugin?.let { plugin ->
+        checkNotNull(authPlugin).let { plugin ->
             pluginManager.withScope {
                 plugin.use {
                     metadataPlaylistAPI.removeSavedPlaylists(ids)
                 }
             }
             playlistCache.invalidateAll()
-            savedPlaylistIds.value -= ids.toSet()
+            savedPlaylistIds.update { it - ids.toSet() }
+            playlistChanges.update { it + 1 }
         }
     }
 
@@ -313,6 +318,7 @@ class LibraryRepository(
                         trackIds = trackIds)
                     playlistCache.invalidateAll()
                     savedPlaylistIds.value += result.id
+                    playlistChanges.update { it + 1 }
                     result
                 }
             }

@@ -217,7 +217,7 @@ class LibraryPlaylistsViewModel(
                     // emitting: the tab is no longer plugin-guarded and must never hang on Loading.
                     .flatMapLatest { plugin -> plugin?.loggedInFlow ?: flowOf(false) }
                     .distinctUntilChanged(),
-                repository.savedPlaylistIdsFlow
+                repository.playlistChangesFlow
             ) { _, _ -> }.collect {
                 onlineAvailable.value = repository.pluginManager.selectedMetadataPlugin.value
                     ?.loggedInFlow?.value == true
@@ -242,8 +242,10 @@ class LibraryPlaylistsViewModel(
     suspend fun loadMoreData() = runCatching {
         val currentState = _state.value
         if (currentState is LibraryPlaylistsState.Data.Loaded && currentState.nextPagination != null) {
-            _state.value = currentState.toLoadingMore()
+            val loading = currentState.toLoadingMore()
+            _state.value = loading
             val result = repository.savedPlaylists(currentState.nextPagination)
+            if (_state.value !== loading) return@runCatching
             _state.value = LibraryPlaylistsState.Data.Loaded(
                 onlineItems = currentState.onlineItems + (result?.items ?: emptyList()),
                 nextPagination = result?.nextPagination
@@ -252,6 +254,36 @@ class LibraryPlaylistsViewModel(
     }.onFailure { e ->
         logger.e(e) { "Failed to load more playlists" }
         _state.value = LibraryPlaylistsState.Error(e.message ?: getString(Res.string.common_unknown_error))
+    }
+
+    private val pendingRemoval = MutableStateFlow<LibraryPlaylistEntry?>(null)
+    val removal = pendingRemoval.asStateFlow()
+    private var removing = false
+
+    fun requestRemoval(entry: LibraryPlaylistEntry?) {
+        if (!removing) pendingRemoval.value = entry
+    }
+
+    fun confirmRemoval() {
+        val entry = pendingRemoval.value ?: return
+        pendingRemoval.value = null
+        removing = true
+        viewModelScope.launch {
+            try {
+                when (entry) {
+                    is LibraryPlaylistEntry.Online -> repository.removeSavedPlaylists(listOf(entry.id))
+                    is LibraryPlaylistEntry.Local -> localPlaylistRepository.delete(entry.id)
+                }
+                _toastMessages.trySend(getString(Res.string.library_playlist_removed, entry.title))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.e(e) { "Failed to remove playlist" }
+                _toastMessages.trySend(getString(Res.string.library_playlist_remove_failed, entry.title))
+            } finally {
+                removing = false
+            }
+        }
     }
 
     fun onQueryChange(query: String) {

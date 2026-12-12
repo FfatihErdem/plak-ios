@@ -50,7 +50,8 @@ fun PlaylistCard(
     navigationCommands: NavigationCommands = koinInject(),
     remotePlaybackController: RemotePlaybackController = koinInject(),
     shareService: ShareService = koinInject(),
-    listMode: Boolean = false
+    listMode: Boolean = false,
+    removalAction: AdaptiveMenuItem? = null
 ) {
     val scope = rememberCoroutineScope()
     val currentCollectionEntry by audioPlayerQueue.currentCollectionEntryFlow.collectAsStateWithLifecycle()
@@ -65,6 +66,7 @@ fun PlaylistCard(
                 )
             )
         }
+        if (removalAction != null) add(removalAction)
     }
 
     PlayableCard(
