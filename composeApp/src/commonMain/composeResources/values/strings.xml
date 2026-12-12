@@ -1450,4 +1450,5 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
+    <string name="home_podcasts">Podcasts</string>
 </resources>

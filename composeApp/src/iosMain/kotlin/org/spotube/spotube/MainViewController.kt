@@ -34,10 +34,14 @@ import kotlinx.coroutines.SupervisorJob
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-fun MainViewController() = ComposeUIViewController(configure = {
+fun MainViewController(openPodcasts: () -> Unit) = ComposeUIViewController(configure = {
     initKoin()
     SafariUserAgent.prime()
-}) { InitNewPipe { App() } }
+}) {
+    androidx.compose.runtime.CompositionLocalProvider(org.spotube.spotube.modules.home.LocalOpenPodcasts provides openPodcasts) {
+        InitNewPipe { App() }
+    }
+}
 
 @Composable
 fun InitNewPipe(

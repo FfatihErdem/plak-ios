@@ -923,4 +923,5 @@
     <string name="media_browser_featured">Öne Çıkanlar</string>
     <string name="media_browser_saved_tracks">Kayıtlı Parçalar</string>
     <string name="media_browser_top_tracks">Popüler Parçalar</string>
+    <string name="home_podcasts">Podcast</string>
 </resources>

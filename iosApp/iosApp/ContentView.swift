@@ -18,16 +18,19 @@ import SwiftUI
 import ComposeApp
 
 struct ComposeView: UIViewControllerRepresentable {
+    let openPodcasts: () -> Void
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(openPodcasts: openPodcasts)
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 struct ContentView: View {
+    @State private var podcastsVisible = false
     var body: some View {
-        ComposeView().ignoresSafeArea(.container)
+        ComposeView(openPodcasts: { podcastsVisible = true }).ignoresSafeArea(.container)
+            .sheet(isPresented: $podcastsVisible) { PodcastLibraryView() }
     }
 }
 

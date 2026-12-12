@@ -7,6 +7,8 @@ case "$configuration" in
   Debug|Release) ;;
   *) echo "Unsupported Xcode configuration: $configuration" >&2; exit 2 ;;
 esac
+swiftc iosApp/iosApp/PodcastFeed.swift tools/PodcastFeedCheck.swift -o "${TMPDIR:-/tmp}/plak-podcast-check"
+"${TMPDIR:-/tmp}/plak-podcast-check"
 swiftc iosApp/iosApp/SpotifyPlaylist.swift iosApp/iosApp/OfflineAudio.swift tools/PlaylistImportCheck.swift -o "${TMPDIR:-/tmp}/plak-import-check"
 "${TMPDIR:-/tmp}/plak-import-check"
 build="$root/build/plak-ios"
