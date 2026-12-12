@@ -47,7 +47,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.composeunstyled.Text
 import org.spotube.millennium.composables.MillenniumPullToRefreshBox
 import androidx.compose.runtime.staticCompositionLocalOf
-import spotube.composeapp.generated.resources.home_podcasts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +108,6 @@ internal val LocalOpenPodcasts = staticCompositionLocalOf<(() -> Unit)?> { null 
 
 @Composable
 fun HomeScreen(viewModel: HomeScreenViewModel) {
-    val openPodcasts = LocalOpenPodcasts.current
     val navigationCommands = koinInject<NavigationCommands>()
     val openSupport = LocalSupportPrompt.current
     // AppSidebar (which holds the Jam/Devices tabs) only appears at Expanded+; show the
@@ -171,11 +169,6 @@ fun HomeScreen(viewModel: HomeScreenViewModel) {
                 if (!isSmallScreen) Text(stringResource(Res.string.home_title_browse))
             },
             actions = {
-                if (openPodcasts != null) {
-                    MillenniumButton(onClick = openPodcasts, style = MillenniumButtonStyle.Secondary) {
-                        Text(stringResource(Res.string.home_podcasts))
-                    }
-                }
                 if (isSmallScreen) {
                     MillenniumIconButton(
                         onClick = { navigationCommands.navigateTo(Routes.Devices) },

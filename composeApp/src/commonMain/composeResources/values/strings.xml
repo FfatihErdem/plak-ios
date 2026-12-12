@@ -1450,7 +1450,6 @@
     <string name="media_browser_featured">Featured</string>
     <string name="media_browser_saved_tracks">Saved Tracks</string>
     <string name="media_browser_top_tracks">Top Tracks</string>
-    <string name="home_podcasts">Podcasts</string>
     <string name="library_playlist_remove">Remove from library</string>
     <string name="library_playlist_remove_message">Remove “%1$s” from your online library? This also affects other devices using this account.</string>
     <string name="library_playlist_removed">Removed “%1$s” from your library.</string>

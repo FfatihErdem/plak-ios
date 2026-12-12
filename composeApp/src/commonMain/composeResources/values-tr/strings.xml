@@ -923,7 +923,6 @@
     <string name="media_browser_featured">Öne Çıkanlar</string>
     <string name="media_browser_saved_tracks">Kayıtlı Parçalar</string>
     <string name="media_browser_top_tracks">Popüler Parçalar</string>
-    <string name="home_podcasts">Podcast</string>
     <string name="local_playlist_delete">Çalma listesini sil</string>
     <string name="local_playlist_delete_title">Çalma listesi silinsin mi?</string>
     <string name="local_playlist_delete_message">“%1$s” bu cihazdan kalıcı olarak silinecek. Müzik dosyaların cihazında kalacak.</string>
