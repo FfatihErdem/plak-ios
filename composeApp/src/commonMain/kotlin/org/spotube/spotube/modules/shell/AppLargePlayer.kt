@@ -113,7 +113,6 @@ import spotube.composeapp.generated.resources.player_go_to_album
 import spotube.composeapp.generated.resources.player_sleep_timer
 import spotube.composeapp.generated.resources.player_equalizer
 import spotube.composeapp.generated.resources.player_track_details
-import kotlin.time.Duration.Companion.milliseconds
 import spotube.composeapp.generated.resources.player_alternative_source_content_description
 import spotube.composeapp.generated.resources.player_disable_shuffle_content_description
 import spotube.composeapp.generated.resources.player_download
@@ -169,8 +168,8 @@ fun AppLargePlayer(
     val currentTrack = (currentEntry as? QueueEntry.StreamingTrack)?.track
     val playerOptionsUiState by playerOptionsViewModel.uiState.collectAsStateWithLifecycle()
     val navigationCommands: NavigationCommands = koinInject()
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
+    var isSeeking by remember(playerUiState.currentQueueEntry) { mutableStateOf(false) }
+    var seekProgress by remember(playerUiState.currentQueueEntry) { mutableFloatStateOf(playerUiState.progress) }
     var lastNonZeroVolume by remember { mutableFloatStateOf(if (playerUiState.volume > 0f) playerUiState.volume else 0.6f) }
     val coverModel = playerUiState.coverModel
 
@@ -219,15 +218,11 @@ fun AppLargePlayer(
     }
 
     fun onSeekFinished() {
-        val durationMillis = playerUiState.seekDuration.inWholeMilliseconds
-        if (durationMillis <= 0L) return
+        if (playerUiState.seekDuration.inWholeMilliseconds <= 0L) return
+        val target = playerUiState.seekTarget(seekProgress)
+        val item = audioPlayer.currentMediaItemFlow.value
         scope.launch {
-            audioPlayer.seekTo(
-                (durationMillis * seekProgress.coerceIn(
-                    0f,
-                    1f
-                )).toLong().milliseconds
-            )
+            if (audioPlayer.currentMediaItemFlow.value === item) audioPlayer.seekTo(target)
         }
     }
 
@@ -333,7 +328,7 @@ fun AppLargePlayer(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = formatPlayerTime(playerUiState.position),
+                            text = formatPlayerTime(if (isSeeking) playerUiState.seekTarget(seekProgress) else playerUiState.position),
                             style = transport.timeStyle
                         )
                         Text(

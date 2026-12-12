@@ -43,7 +43,8 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     /// deactivate it, or ending a crossfade would cut off the main player.
     private static var liveEngines = 0
 
-    private let player = VLCMediaPlayer()
+    private var player = VLCMediaPlayer()
+    private static let teardown = DispatchQueue(label: "app.plak.vlc.teardown", qos: .userInitiated)
     private let audioSession = AVAudioSession.sharedInstance()
     private var listener: NativePlayerListener?
     private var released = false
@@ -52,6 +53,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     private var volumePercent: Int32 = 100
     private var lastReportedDurationMs: Int64 = 0
     private var lastReportedState: NativePlayerState?
+    private var startupCheck: DispatchWorkItem?
     private var scopedFolder: URL?
     /// The curve last sent from Kotlin, or nil while the equalizer is off.
     private var equalizerCurve: (preamp: Float, gains: [Float])?
@@ -106,11 +108,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
                 return
             }
 
-            if self.scopedFolder != nil {
-                self.player.stop()
-                self.player.media = nil
-                self.releaseFolderAccess()
-            }
+            self.retireCurrentMedia()
             self.scopedFolder = nextScope
             let media = VLCMedia(url: mediaUrl)
             // VLC decodes this far ahead of the speakers and the equalizer runs before that buffer;
@@ -124,7 +122,12 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             self.player.media = media
             self.applyPlaybackSettings()
             self.report(.opening)
-            if autoPlay { self.startPlayback() }
+            if autoPlay {
+                self.startPlayback()
+                if mediaUrl.host == "127.0.0.1" && startPositionMs == 0 {
+                    self.monitorStartup(mediaUrl, retry: true)
+                }
+            }
         }
     }
 
@@ -137,6 +140,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
 
     func pause() {
         onMain {
+            self.cancelStartupCheck()
             guard !self.released, self.player.isPlaying else { return }
             self.player.pause()
         }
@@ -145,14 +149,33 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     func stop() {
         onMain {
             guard !self.released else { return }
-            self.player.stop()
-            self.player.media = nil
-            self.releaseFolderAccess()
+            self.retireCurrentMedia()
+        }
+    }
+
+    // VLC stop can block on a pending network read. Detach the previous decoder before
+    // handing it to the teardown queue so its callbacks cannot advance the new queue.
+    private func retireCurrentMedia() {
+        cancelStartupCheck()
+        guard player.media != nil else { return }
+        let previous = player
+        let folder = scopedFolder
+        scopedFolder = nil
+        previous.delegate = nil
+        previous.audio?.volume = 0
+        player = VLCMediaPlayer()
+        player.delegate = self
+        applyEqualizer()
+        lastReportedState = nil
+        Self.teardown.async {
+            previous.stop()
+            folder?.stopAccessingSecurityScopedResource()
         }
     }
 
     func seekTo(positionMs: Int64) {
         onMain {
+            self.cancelStartupCheck()
             guard !self.released, self.player.isSeekable else { return }
             self.player.time = VLCTime(number: NSNumber(value: positionMs))
         }
@@ -189,6 +212,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
         onMain {
             guard !self.released else { return }
             self.released = true
+            self.cancelStartupCheck()
             self.player.delegate = nil
             self.player.stop()
             self.player.media = nil
@@ -210,6 +234,7 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     func mediaPlayerStateChanged(_ aNotification: Notification) {
         onMain {
             guard !self.released else { return }
+            if let source = aNotification.object as? VLCMediaPlayer, source !== self.player { return }
             switch self.player.state {
             case .opening:
                 self.report(.opening)
@@ -221,11 +246,17 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
             case .paused:
                 self.report(.paused)
             case .ended:
+                self.cancelStartupCheck()
                 self.releaseFolderAccess()
                 self.report(.ended)
             case .stopped:
                 self.report(.idle)
             case .error:
+                if let check = self.startupCheck {
+                    check.perform()
+                    check.cancel()
+                    return
+                }
                 self.releaseFolderAccess()
                 self.listener?.onError(message: "VLC could not play this media")
                 self.report(.idle)
@@ -243,16 +274,46 @@ final class VlcPlayerEngine: NSObject, NativePlayerEngine, VLCMediaPlayerDelegat
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
         onMain {
             guard !self.released else { return }
+            if let source = aNotification.object as? VLCMediaPlayer, source !== self.player { return }
             // Time only advances while playing, whatever the last state notification said.
             if self.player.isPlaying { self.report(.playing) }
             self.reportDuration()
             if let ms = self.player.time.value?.int64Value, ms >= 0 {
+                if ms > 0 { self.cancelStartupCheck() }
                 self.listener?.onTime(positionMs: ms)
             }
         }
     }
 
     // MARK: Internals
+
+    private func cancelStartupCheck() {
+        startupCheck?.cancel()
+        startupCheck = nil
+    }
+
+    private func monitorStartup(_ url: URL, retry: Bool) {
+        let check = DispatchWorkItem { [weak self, weak expected = player] in
+            guard let self, let expected, self.player === expected, !self.released,
+                  self.startupCheck != nil else { return }
+            self.startupCheck = nil
+            guard (expected.time.value?.int64Value ?? 0) <= 0, expected.state != .paused else { return }
+            guard retry else {
+                self.report(.idle)
+                self.listener?.onError(message: "Playback did not start")
+                return
+            }
+            self.retireCurrentMedia()
+            let media = VLCMedia(url: url)
+            media.addOption(":network-caching=\(Self.cachingMs)")
+            self.player.media = media
+            self.report(.opening)
+            self.startPlayback()
+            self.monitorStartup(url, retry: false)
+        }
+        startupCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: check)
+    }
 
     private func startPlayback() {
         do {

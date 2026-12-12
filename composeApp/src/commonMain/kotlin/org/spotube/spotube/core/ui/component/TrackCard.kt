@@ -47,6 +47,7 @@ import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.cards.PlayableCard
+import org.spotube.spotube.core.remote.RemotePlaybackController
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxCd
@@ -68,6 +69,7 @@ fun TrackCard(
     navigationCommands: NavigationCommands = koinInject(),
     shareService: ShareService = koinInject()) {
     val scope = rememberCoroutineScope()
+    val playback = koinInject<RemotePlaybackController>()
     val queueEntry = QueueEntry.StreamingTrack(track = track, url = "")
     val extraMenuItems = buildList {
         add(
@@ -117,15 +119,7 @@ fun TrackCard(
         title = track.title,
         subtitle = track.artists.joinToString { it.name },
         imageURL = (track.album?.thumbnails ?: track.thumbnails)?.firstOrNull()?.url,
-        onPlay = {
-            scope.launch {
-                audioPlayerQueue.load(
-                    entries = listOf(queueEntry),
-                    autoPlay = true,
-                    startPosition = 0,
-                    collectionEntry = null)
-            }
-        },
+        onPlay = { playback.playLocalTrack(track) },
         onAddToQueue = {
             scope.launch {
                 audioPlayerQueue.addToQueue(queueEntry)

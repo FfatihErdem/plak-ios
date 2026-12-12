@@ -141,7 +141,14 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
                         _duration.value.inWholeMilliseconds / 1000.0,
                         false)
                 }
-                NativePlayerState.ENDED -> scope.launch { lock.withLock { onMediaEndedLocked() } }
+                NativePlayerState.ENDED -> {
+                    val ended = _currentMediaItem.value
+                    scope.launch {
+                        lock.withLock {
+                            if (engineHasMedia && _currentMediaItem.value === ended) onMediaEndedLocked()
+                        }
+                    }
+                }
             }
         }
 
@@ -163,7 +170,16 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
 
         override fun onError(message: String) {
             if (disposed) return
+            val failed = _currentMediaItem.value
             _playerState.tryEmit(PlayerState.IDLE)
+            scope.launch {
+                lock.withLock {
+                    if (_currentMediaItem.value === failed && _playerState.value == PlayerState.IDLE) {
+                        engineHasMedia = false
+                        pendingStartMs = _position.value.inWholeMilliseconds
+                    }
+                }
+            }
             _error.tryEmit(IllegalStateException("VLC playback error: $message"))
         }
     }

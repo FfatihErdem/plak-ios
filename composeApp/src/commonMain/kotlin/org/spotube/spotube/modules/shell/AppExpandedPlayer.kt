@@ -132,7 +132,6 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.time.Duration.Companion.milliseconds
 import org.spotube.spotube.core.i18n.getString
 import org.jetbrains.compose.resources.stringResource
 import spotube.composeapp.generated.resources.Res
@@ -231,8 +230,8 @@ fun AppExpandedPlayer(
     val albumArtModifier =
         rememberSharedAlbumArtModifier(sharedTransitionScope, animatedVisibilityScope)
     val coverModel = playerUiState.coverModel
-    var isSeeking by remember { mutableStateOf(false) }
-    var seekProgress by remember { mutableFloatStateOf(playerUiState.progress) }
+    var isSeeking by remember(playerUiState.currentQueueEntry) { mutableStateOf(false) }
+    var seekProgress by remember(playerUiState.currentQueueEntry) { mutableFloatStateOf(playerUiState.progress) }
     val moreOptionsSheetState = rememberModalBottomSheetState(
         initialDetent = SheetDetent.Hidden,
         detents = listOf(SheetDetent.Hidden, SheetDetent.FullyExpanded)
@@ -292,15 +291,11 @@ fun AppExpandedPlayer(
     }
 
     fun onSeekFinished() {
-        val durationMillis = playerUiState.seekDuration.inWholeMilliseconds
-        if (durationMillis <= 0L) return
+        if (playerUiState.seekDuration.inWholeMilliseconds <= 0L) return
+        val target = playerUiState.seekTarget(seekProgress)
+        val item = audioPlayer.currentMediaItemFlow.value
         scope.launch {
-            audioPlayer.seekTo(
-                (durationMillis * seekProgress.coerceIn(
-                    0f,
-                    1f
-                )).toLong().milliseconds
-            )
+            if (audioPlayer.currentMediaItemFlow.value === item) audioPlayer.seekTo(target)
         }
     }
 
@@ -584,7 +579,7 @@ fun AppExpandedPlayer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = formatPlayerTime(playerUiState.position),
+                        text = formatPlayerTime(if (isSeeking) playerUiState.seekTarget(seekProgress) else playerUiState.position),
                         style = transport.timeStyle
                     )
                     Text(

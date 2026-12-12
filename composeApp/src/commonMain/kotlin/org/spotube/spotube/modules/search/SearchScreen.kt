@@ -208,14 +208,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val focusManager = LocalFocusManager.current
 
     fun playSingleTrack(track: MetadataTrack) {
-        scope.launch {
-            audioPlayerQueue.load(
-                entries = listOf(QueueEntry.StreamingTrack(track = track, url = "")),
-                autoPlay = true,
-                startPosition = 0,
-                collectionEntry = null
-            )
-        }
+        remotePlaybackController.playLocalTrack(track)
     }
 
     fun handleTrackOptionsAction(track: MetadataTrack, action: TrackOptionsAction) {

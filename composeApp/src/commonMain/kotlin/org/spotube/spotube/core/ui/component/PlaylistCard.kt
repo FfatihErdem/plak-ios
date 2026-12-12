@@ -78,7 +78,6 @@ fun PlaylistCard(
             navigationCommands.navigateTo(Routes.Playlist(playlist.id))
         },
         onPlay = {
-            if (audioPlayerQueue.isPlaylistPlaying(playlist.id)) return@PlayableCard
             remotePlaybackController.requestCollectionPlay(
                 RemoteCollectionType.Playlist,
                 playlist.id,

@@ -62,6 +62,9 @@ internal data class PlayerUiState(
         get() = if (actualDuration.inWholeMilliseconds > 0L) actualDuration else metadataDuration
     val seekDuration: Duration
         get() = if (actualDuration.inWholeMilliseconds > 0L) actualDuration else Duration.ZERO
+    fun seekTarget(fraction: Float): Duration =
+        (seekDuration.inWholeMilliseconds * fraction.coerceIn(0f, 1f)).toLong().milliseconds
+
     val progress: Float
         get() = if (seekDuration.inWholeMilliseconds > 0L) {
             (position.inWholeMilliseconds.toFloat() / seekDuration.inWholeMilliseconds.toFloat())

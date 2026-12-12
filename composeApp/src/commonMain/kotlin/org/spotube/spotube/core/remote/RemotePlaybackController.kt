@@ -29,6 +29,9 @@ import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.i18n.getPluralString
@@ -118,6 +122,7 @@ class RemotePlaybackController(
     private val jamRoomService: JamRoomService) : KoinComponent {
     private val logger = Logger.withTag("RemotePlaybackController")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val activePlay = MutableStateFlow<Job?>(null)
 
     private val _pendingRequest = MutableStateFlow<PlaybackDestinationRequest?>(null)
     val pendingRequest: StateFlow<PlaybackDestinationRequest?> = _pendingRequest.asStateFlow()
@@ -164,6 +169,10 @@ class RemotePlaybackController(
     }
 
     // ---------- Single track actions ----------
+
+    fun playLocalTrack(track: MetadataTrack) {
+        executeLocally(PlaybackDestinationRequest.Track(track.title, PlaybackDestinationAction.Play, track))
+    }
 
     fun requestTrackAddToQueue(track: MetadataTrack) {
         request(PlaybackDestinationRequest.Track(track.title, PlaybackDestinationAction.AddToQueue, track))
@@ -272,16 +281,24 @@ class RemotePlaybackController(
             ?.takeIf { it.startTrack == null }
             ?.let { CollectionPlaybackKey(it.type, it.id, it.action, it.shuffle) }
         if (busyKey != null && busyKey in _busyCollections.value) return
-        busyKey?.let { key -> _busyCollections.update { it + key } }
-        scope.launch {
+        val task = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 executeLocallyNow(request)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logger.e(e) { "Failed to play ${request.title} locally" }
-            } finally {
-                busyKey?.let { key -> _busyCollections.update { it - key } }
             }
         }
+        busyKey?.let { key -> _busyCollections.update { it + key } }
+        task.invokeOnCompletion {
+            activePlay.compareAndSet(task, null)
+            busyKey?.let { key -> _busyCollections.update { it - key } }
+        }
+        if (request.action == PlaybackDestinationAction.Play) {
+            activePlay.getAndUpdate { task }?.cancel()
+        }
+        task.start()
     }
 
     private suspend fun executeLocallyNow(request: PlaybackDestinationRequest) {

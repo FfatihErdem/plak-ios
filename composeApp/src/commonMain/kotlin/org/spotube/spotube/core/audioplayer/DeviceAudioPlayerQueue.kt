@@ -28,6 +28,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,6 +67,8 @@ class DeviceAudioPlayerQueue(
 
     private var isRestoringPersistedState = true
     private val restoration: Job
+    private val replacementLock = Mutex()
+    private var queueVersion = 0L
 
     // Eagerly: callers read `.value` (the stream proxy looks up the track it's asked to play,
     // Jam follows the room). With WhileSubscribed, `.value` went stale whenever nothing on
@@ -147,13 +155,21 @@ class DeviceAudioPlayerQueue(
         val mediaItems = resolved.map { it.first }
         if (mediaItems.isEmpty()) {
             logger.w { "load: no valid media items after filtering blanks" }
+            if (entries.isNotEmpty()) return
         }
         val normalizedStartPosition =
             if (mediaItems.isEmpty()) 0 else startPosition.coerceIn(0, mediaItems.lastIndex)
         logger.d { "Normalized start position: $startPosition -> $normalizedStartPosition" }
-        entryByMediaUrl.value = entriesByUrl(resolved)
-        updateCollectionContext(collectionEntry)
-        audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
+        replacementLock.withLock {
+            currentCoroutineContext().ensureActive()
+            // A superseding play may cancel the request, but must not split the URL map from its player load.
+            withContext(NonCancellable) {
+                queueVersion++
+                entryByMediaUrl.value = entriesByUrl(resolved)
+                updateCollectionContext(collectionEntry)
+                audioPlayer.load(mediaItems, autoPlay, normalizedStartPosition)
+            }
+        }
         persistQueueStateIfReady()
         logger.i { "Queue loaded successfully" }
     }
@@ -276,7 +292,7 @@ class DeviceAudioPlayerQueue(
             logger.w { "reloadCurrent called with no current entry" }
             return
         }
-        val queue = queueFlow.value
+        val queue = getQueue()
 
         // Using separate current index entry as the current track's source url has changed so it won't match
         val index = queue.indexOfFirst { entry ->
@@ -342,7 +358,8 @@ class DeviceAudioPlayerQueue(
         val settings = settingsProvider.settingsState.value ?: return
         if (!settings.enableEndlessPlayback) return
 
-        val queue = queueFlow.value
+        val (version, queue) = replacementLock.withLock { queueVersion to getQueue() }
+        if (queue.lastOrNull() != getCurrentQueueEntry()) return
         val streamingTracks = queue.filterIsInstance<QueueEntry.StreamingTrack>()
         if (streamingTracks.isEmpty()) return
 
@@ -396,7 +413,11 @@ class DeviceAudioPlayerQueue(
             }
 
             logger.i { "Endless playback: adding ${newEntries.size} recommended tracks to queue" }
-            addAllToQueue(newEntries)
+            replacementLock.withLock {
+                if (version != queueVersion || endlessPlaybackSuppressed || queue != getQueue() ||
+                    queue.lastOrNull() != getCurrentQueueEntry()) return
+                addAllToQueue(newEntries, currentCollectionEntryState.value)
+            }
         } catch (e: Exception) {
             logger.e(e) { "Endless playback: failed to fetch recommendations" }
         } finally {
